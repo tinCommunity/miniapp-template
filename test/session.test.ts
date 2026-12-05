@@ -150,6 +150,19 @@ describe('inside tin.bar (real tin.js)', () => {
         expect(s.initData).toBe('jwt-2');
     });
 
+    it('s.nft.mine — NFT of the signed-in wallet; a guest gets not_signed_in', async () => {
+        const urls: string[] = [];
+        const fetch = (async (url: string) => {
+            urls.push(url);
+            return new Response(JSON.stringify({ items: [], cursor: null }), { status: 200 });
+        }) as unknown as typeof globalThis.fetch;
+        const signed = await startSession({ network: 'mainnet', manifestUrl: 'x', tin: fakeTinbar(context()).tin, fetch });
+        expect(await signed.nft.mine({ limit: 3 })).toEqual({ items: [], cursor: null });
+        expect(urls).toEqual([`https://tin.bar/api/v1/wallets/${USER}/nfts?limit=3`]);
+        const guest = await startSession({ network: 'mainnet', manifestUrl: 'x', tin: fakeTinbar(context({ user: null })).tin, fetch });
+        await expect(guest.nft.mine()).rejects.toMatchObject({ code: 'not_signed_in' });
+    });
+
     it('openLink and close go to tin.bar', async () => {
         const { tin, calls } = fakeTinbar(context());
         const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });

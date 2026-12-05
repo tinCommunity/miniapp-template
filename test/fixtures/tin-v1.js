@@ -119,6 +119,51 @@
     });
   }
 
+  // --- данные сети: открытое API tin.bar (/api/v1), прямой fetch — работает и вне tin.bar ---
+  var API = host + '/api/v1';
+  var HTTP_CODES = { 400: 'bad_params', 404: 'not_found', 429: 'rate_limited' };
+
+  function api(path, query) {
+    var q = [];
+    Object.keys(query || {}).forEach(function (k) {
+      var v = query[k];
+      if (v === undefined || v === null || v === '') return;
+      (Array.isArray(v) ? v : [v]).forEach(function (x) {
+        q.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(x)));
+      });
+    });
+    var url = API + path + (q.length ? '?' + q.join('&') : '');
+    return fetch(url, { credentials: 'omit' }).then(
+      function (res) {
+        return res
+          .json()
+          .catch(function () {
+            return null;
+          })
+          .then(function (body) {
+            if (res.ok && body) return body;
+            var e = (body && body.error) || {};
+            throw TinError(HTTP_CODES[res.status] || 'internal', e.message || 'HTTP ' + res.status);
+          });
+      },
+      function () {
+        throw TinError('network', 'tin.bar is unreachable');
+      },
+    );
+  }
+  var seg = function (a) {
+    return '/' + encodeURIComponent(String(a));
+  };
+  var page = function (o) {
+    o = o || {};
+    return { limit: o.limit, cursor: o.cursor };
+  };
+  function walletNfts(address, o) {
+    var q = page(o);
+    q.collection = o && o.collection;
+    return api('/wallets' + seg(address) + '/nfts', q);
+  }
+
   window.Tin = {
     version: VERSION,
     /** Открыт ли сайт во фрейме (возможно, tin.bar; точно — после `ready()`). */
@@ -159,6 +204,45 @@
        */
       sendTransaction: function (tx) {
         return call('wallet.sendTransaction', tx);
+      },
+    },
+    /**
+     * Данные NFT (открытое API tin.bar, только чтение; без входа и вне tin.bar тоже). Списки —
+     * `{ items, cursor }`: следующая страница — `{ cursor }`; `cursor: null` — последняя.
+     */
+    nft: {
+      /** NFT по адресу (404 → `not_found`). */
+      item: function (address) {
+        return api('/nfts' + seg(address)).then(function (r) {
+          return r.nft;
+        });
+      },
+      /** Переводы NFT, новые сверху: `{ limit?, cursor? }` → `{ transfers, cursor }`. */
+      history: function (address, o) {
+        return api('/nfts' + seg(address) + '/history', page(o));
+      },
+      /** NFT кошелька: `{ collection?: адрес | адреса, limit?, cursor? }`. */
+      ofWallet: walletNfts,
+      /** NFT вошедшего на tin.bar (гость — `not_signed_in`, вне tin.bar — `not_in_tinbar`). */
+      mine: function (o) {
+        return connected.then(function (ok) {
+          if (!ok) throw TinError('not_in_tinbar', 'Not opened inside tin.bar');
+          var w = context && context.user && context.user.wallet;
+          if (!w) throw TinError('not_signed_in', 'User is not signed in');
+          return walletNfts(w, o);
+        });
+      },
+      /** Коллекция и её рынок на tin.bar. */
+      collection: function (address) {
+        return api('/collections' + seg(address)).then(function (r) {
+          return r.collection;
+        });
+      },
+      /** NFT коллекции: `{ traits?: ['Тип:Значение'], limit?, cursor? }`. */
+      items: function (collection, o) {
+        var q = page(o);
+        q.trait = o && o.traits;
+        return api('/collections' + seg(collection) + '/nfts', q);
       },
     },
     /** Событие tin.bar: walletChanged, themeChanged, visibilityChanged. Ответ — отписка. */

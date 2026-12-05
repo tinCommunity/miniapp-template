@@ -22,6 +22,11 @@ const en = {
     mismatch: 'Another wallet is connected than the one you signed in with on tin.bar.',
     error: 'Error:',
     context: 'tin.bar context',
+    myNfts: 'My NFTs',
+    noNfts: 'No NFTs in this wallet yet.',
+    more: 'Load more',
+    onSale: (price: string) => `On sale · ${price}`,
+    nftHint: 'NFT data comes from the tin.bar open API: s.nft.mine().',
     openLink: 'Open ton.org',
     close: 'Close the app',
 };
@@ -48,6 +53,11 @@ const ru: typeof en = {
     mismatch: 'Подключён другой кошелёк, не тот, которым вы вошли на tin.bar.',
     error: 'Ошибка:',
     context: 'Контекст tin.bar',
+    myNfts: 'Мои NFT',
+    noNfts: 'В этом кошельке пока нет NFT.',
+    more: 'Показать ещё',
+    onSale: (price: string) => `Продаётся · ${price}`,
+    nftHint: 'Данные NFT — из открытого API tin.bar: s.nft.mine().',
     openLink: 'Открыть ton.org',
     close: 'Закрыть приложение',
 };

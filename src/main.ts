@@ -1,8 +1,9 @@
 import './polyfills';
 import './style.css';
 import { beginCell, toNano } from '@ton/core';
-import { EXPLORER, MANIFEST_URL, NETWORK, TINBAR_APP_URL } from './config';
+import { EXPLORER, MANIFEST_URL, NETWORK, TINBAR_APP_URL, TINBAR_ORIGIN } from './config';
 import { pickLang } from './i18n';
+import type { Amount, Nft } from './tin/api';
 import { startSession, WalletError, type Session } from './tin/session';
 
 const TEST_AMOUNT = '0.01';
@@ -19,7 +20,7 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-6)}`;
 const commentPayload = (text: string) =>
     beginCell().storeUint(0, 32).storeStringTail(text).endCell().toBoc().toString('base64');
 
-const s = await startSession({ network: NETWORK, manifestUrl: MANIFEST_URL });
+const s = await startSession({ network: NETWORK, manifestUrl: MANIFEST_URL, tinbarOrigin: TINBAR_ORIGIN });
 const T = pickLang(s.lang);
 document.documentElement.lang = s.lang;
 
@@ -39,7 +40,59 @@ const sendBox = $('section', 'card');
 const sendBtn = $('button', 'btn', T.send(TEST_AMOUNT));
 const status = $('p', 'status');
 sendBox.append($('h2', '', T.sendTitle), $('p', 'muted small', T.sendHint(TEST_AMOUNT)), sendBtn, status);
-app.append(header, walletBox, sendBox);
+const nftBox = $('section', 'card');
+const nftGrid = $('div', 'nft-grid');
+const moreBtn = $('button', 'btn secondary', T.more);
+nftBox.append($('h2', '', T.myNfts), $('p', 'muted small', T.nftHint), nftGrid, moreBtn);
+app.append(header, walletBox, nftBox, sendBox);
+
+/** Amount in whole units: `1500000000` with 9 decimals → `1.5`. */
+function fmtAmount(a: Amount): string {
+    const base = 10n ** BigInt(a.decimals);
+    const v = BigInt(a.amount);
+    const frac = (v % base).toString().padStart(a.decimals, '0').replace(/0+$/, '').slice(0, 4);
+    return `${v / base}${frac ? `.${frac}` : ''} ${a.symbol}`;
+}
+
+function nftTile(n: Nft): HTMLElement {
+    const tile = $('div', 'nft');
+    const img = $('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    if (n.media.thumb) img.src = n.media.thumb;
+    tile.append(img, $('span', 'nft-name', n.name ?? `#${n.index}`));
+    const price = n.sale?.prices[0];
+    if (price) tile.append($('span', 'muted small', T.onSale(fmtAmount(price))));
+    return tile;
+}
+
+let nftCursor: string | null = null;
+let nftOf: string | null = null;
+async function loadNfts(more = false) {
+    if (!s.wallet) {
+        nftBox.hidden = true;
+        return;
+    }
+    if (!more && nftOf === s.wallet) return; // already shown for this wallet
+    nftBox.hidden = false;
+    moreBtn.disabled = true;
+    try {
+        if (!more) {
+            nftOf = s.wallet;
+            nftGrid.replaceChildren();
+        }
+        const page = await s.nft.mine({ limit: 12, ...(more && nftCursor ? { cursor: nftCursor } : {}) });
+        nftCursor = page.cursor;
+        nftGrid.append(...page.items.map(nftTile));
+        if (!nftGrid.children.length) nftGrid.append($('p', 'muted', T.noNfts));
+    } catch (e) {
+        nftGrid.append($('p', 'err', `${T.error} ${(e as Error).message}`));
+    } finally {
+        moreBtn.hidden = !nftCursor;
+        moreBtn.disabled = false;
+    }
+}
+moreBtn.onclick = () => loadNfts(true);
 
 if (s.mode === 'tinbar') {
     const box = $('section', 'card');
@@ -81,6 +134,7 @@ function render() {
     }
     if (s.wrongNetwork) walletBox.append($('p', 'warn', T.wrongNetwork(NETWORK)));
     sendBtn.disabled = !s.wallet || s.wrongNetwork;
+    void loadNfts();
 }
 
 function showStatus(text: string, kind: '' | 'ok' | 'warn' | 'err' = '') {

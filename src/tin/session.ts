@@ -4,6 +4,7 @@
 //  - opened on its own: through TON Connect (the page connects the wallet itself).
 // The app code calls only `Session` and does not care where it runs.
 
+import { createTinbarApi, type NftPage, type PageOptions, type TinbarApi } from './api';
 import type { TinApi, TinContext, TinErrorCode, TinTx } from './tin';
 
 export type Mode = 'tinbar' | 'standalone';
@@ -19,6 +20,12 @@ export class WalletError extends Error {
         this.code = code;
     }
 }
+
+/** NFT data from the tin.bar open API (read-only); works in both modes. */
+export type NftData = TinbarApi['nft'] & {
+    /** NFT of the signed-in wallet (not signed in — `not_signed_in`). */
+    mine(o?: PageOptions & { collection?: string | string[] }): Promise<NftPage>;
+};
 
 export interface Session {
     readonly mode: Mode;
@@ -52,6 +59,8 @@ export interface Session {
     close(): Promise<void>;
     /** Wallet or theme changed. Returns unsubscribe. */
     onChange(fn: (s: Session) => void): () => void;
+    /** NFT data: `s.nft.mine()`, `item`, `ofWallet`, `collection`, `items`, `history`. */
+    readonly nft: NftData;
 }
 
 export interface SessionOptions {
@@ -60,6 +69,10 @@ export interface SessionOptions {
     manifestUrl: string;
     /** For tests; default — `window.Tin` from https://tin.bar/tin/v1.js. */
     tin?: TinApi;
+    /** tin.bar address for NFT data (`https://tin.bar`). */
+    tinbarOrigin?: string;
+    /** For tests: fetch of the NFT data client. */
+    fetch?: typeof fetch;
 }
 
 /** Limits of tin.bar (`checkBridgeTx`), checked in both modes so the app behaves the same everywhere. */
@@ -92,8 +105,13 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
             inside = false;
         }
     }
-    if (tin && inside) return tinbarSession(tin, await tin.getContext(), opts.network);
-    return standaloneSession(opts);
+    const s = tin && inside ? tinbarSession(tin, await tin.getContext(), opts.network) : await standaloneSession(opts);
+    const api = createTinbarApi({ origin: opts.tinbarOrigin, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
+    (s as Mutable<Session>).nft = {
+        ...api.nft,
+        mine: (o = {}) => (s.wallet ? api.nft.ofWallet(s.wallet, o) : Promise.reject(new WalletError('not_signed_in'))),
+    };
+    return s;
 }
 
 // ---------- common ----------
@@ -164,6 +182,7 @@ export function tinbarSession(tin: TinApi, context: TinContext, network: Network
             await wrap(tin.close());
         },
         onChange: (fn) => ev.on(fn),
+        nft: null as unknown as NftData, // set by startSession
     };
     const ev = emitter(s);
     const setWallet = (w: string | null) => {
@@ -254,6 +273,7 @@ async function standaloneSession(opts: SessionOptions): Promise<Session> {
         },
         async close() {},
         onChange: (fn) => ev.on(fn),
+        nft: null as unknown as NftData, // set by startSession
     };
     const ev = emitter(s);
 

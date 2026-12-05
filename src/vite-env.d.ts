@@ -5,4 +5,6 @@ interface ImportMetaEnv {
     readonly VITE_NETWORK?: string;
     /** Link to this app on tin.bar (`https://tin.bar/app/<slug>`), shown when the page is opened on its own. */
     readonly VITE_TINBAR_APP_URL?: string;
+    /** tin.bar for NFT data (default `https://tin.bar`). */
+    readonly VITE_TINBAR_ORIGIN?: string;
 }

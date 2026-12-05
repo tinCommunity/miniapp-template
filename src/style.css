@@ -46,3 +46,8 @@ p { margin: 0; }
 .warn { color: var(--warn); }
 .err { color: var(--err); }
 pre { margin: 0; width: 100%; overflow: auto; padding: 10px; border-radius: 10px; background: var(--bg); }
+.nft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; width: 100%; }
+.nft { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nft img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--line); }
+.nft-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[hidden] { display: none !important; }

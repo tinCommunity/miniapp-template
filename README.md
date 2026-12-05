@@ -10,7 +10,7 @@ The app code does not care which mode it is in: it talks to one `Session`.
 - Vite + TypeScript, no framework
 - [tin.js](https://tin.bar/tin/v1.js) bridge with types, wallet adapter with TON Connect fallback
 - language (RU/EN) and light/dark theme from tin.bar
-- demo: wallet, sign-in, a test transfer of 0.01 TON with a comment to your own wallet, links, closing the app
+- demo: wallet, sign-in, your NFTs, a test transfer of 0.01 TON with a comment to your own wallet, links, closing the app
 - tests of the adapter against the real tin.js and a fake tin.bar host
 - deploy to GitHub Pages
 
@@ -48,6 +48,7 @@ src/main.ts ── startSession()  ──  inside tin.bar?  ── yes → tin.j
 | --- | --- |
 | `src/tin/session.ts` | the adapter: `startSession()`, `Session`, `WalletError`, `checkTx()` |
 | `src/tin/tin.d.ts` | types of tin.js v1 |
+| `src/tin/api.ts` | tin.bar open API client (NFT data) — page and server |
 | `server/verifyInitData.ts` | checks `initData` on your server (Node 18+, no dependencies) |
 | `src/main.ts` | the demo page — replace with your app |
 | `src/i18n.ts` | all texts, RU/EN |
@@ -75,6 +76,7 @@ const { boc } = await s.sendTransaction({            // same format as TON Conne
 await s.openLink('https://example.org');             // tin.bar asks "Leave to …?" first
 await s.close();                                     // closes the mini app (tin.bar only)
 s.onChange(render);                                  // wallet or theme changed
+await s.nft.mine();                                  // NFT of the signed-in wallet (see NFT data)
 ```
 
 Errors are `WalletError` with a `code`: `user_rejected`, `not_signed_in`, `wallet_mismatch` (another wallet is
@@ -147,8 +149,43 @@ refused (`403 key_in_browser`) — revoke such a key. A new key keeps the old on
 curl -H "Authorization: Bearer $TINBAR_KEY" https://api.tin.bar/v1/app   # which app this key is
 ```
 
-The open API (`/v1`) will grow: NFT of a wallet, collections, items — for servers with the key and
-for pages without it.
+## NFT data (open API)
+
+Read-only data about NFT, the same for the page and for your server (`src/tin/api.ts`, no
+dependencies):
+
+```ts
+// page — works inside tin.bar and on its own, no key
+const { items, cursor } = await s.nft.mine({ limit: 20 });   // NFT of the signed-in wallet
+await s.nft.ofWallet('UQ…', { collection: 'EQ…', cursor });  // any wallet, optionally by collection
+await s.nft.collection('EQ…');      // name, picture, owners, market: listed, floor, volume
+await s.nft.items('EQ…', { traits: ['Color:Blue'] });         // collection items by traits
+await s.nft.item('EQ…');            // one NFT: metadata, owner, attributes, sale price
+await s.nft.history('EQ…');         // transfers, newest first
+
+// server — with the secret key: higher limit
+import { createTinbarApi } from './src/tin/api';
+const tinbar = createTinbarApi({ key: process.env.TINBAR_KEY });
+await tinbar.nft.collection('EQ…');
+```
+
+| | Without a key (pages) | With the key (servers) |
+| --- | --- | --- |
+| Limit | 120 requests a minute per IP | 600 a minute per app |
+| Browser | yes (CORS `*`, no cookies) | never (`403 key_in_browser`) |
+
+Addresses come back user-friendly (`EQ…` contracts, `UQ…` wallets), `raw` is `0:hex` lowercase,
+pictures are full https URLs, amounts are integer strings in the smallest units (`decimals`). Lists
+return `{ items, cursor }`: pass `cursor` for the next page; `null` — the last one. Errors:
+`TinbarApiError` with `code` (`not_found` — tin.bar does not have this NFT yet: try again in a minute).
+
+Only NFT: no jettons, TON balance or get-methods. tin.bar fully knows the collections it tracks; NFT
+of other collections show up after the wallet is read (at most once in 10 minutes). Ownership
+changes arrive within seconds — to follow a transfer you have just sent, ask the blockchain directly.
+
+The REST endpoints, if you do not use this client: `GET https://tin.bar/api/v1/nfts/:address`,
+`/nfts/:address/history`, `/wallets/:address/nfts`, `/collections/:address`,
+`/collections/:address/nfts` (`?limit=`, `?cursor=`, `?collection=`, `?trait=`).
 
 ## Deploy to GitHub Pages
 

@@ -11,3 +11,6 @@ export const TINBAR_APP_URL: string = env.VITE_TINBAR_APP_URL ?? '';
 export const MANIFEST_URL = new URL('tonconnect-manifest.json', window.location.href).toString();
 
 export const EXPLORER = NETWORK === 'mainnet' ? 'https://tonviewer.com' : 'https://testnet.tonviewer.com';
+
+/** tin.bar for NFT data (`/api/v1`); another one only for a test stand. */
+export const TINBAR_ORIGIN: string = env.VITE_TINBAR_ORIGIN || 'https://tin.bar';

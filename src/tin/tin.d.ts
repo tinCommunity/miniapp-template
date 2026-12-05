@@ -1,4 +1,6 @@
 // Types of tin.js v1 (https://tin.bar/tin/v1.js), loaded by a <script> tag in index.html.
+import type { Collection, Nft, NftPage, PageOptions, Transfer } from './api';
+
 // Copied from the tin.bar repository (apps/web/public/tin/v1.d.ts); keep in sync when tin.js changes.
 
 export type TinErrorCode =
@@ -12,6 +14,8 @@ export type TinErrorCode =
     | 'too_large'
     | 'not_in_tinbar'
     | 'timeout'
+    | 'not_found'
+    | 'network'
     | 'internal';
 
 export interface TinError extends Error {
@@ -71,6 +75,19 @@ export interface TinApi {
         sendTransaction(tx: TinTx): Promise<{ boc: string }>;
     };
     on(event: TinEvent, fn: (data: unknown) => void): () => void;
+    /**
+     * NFT data from the tin.bar open API (read-only, works outside tin.bar too). This template uses
+     * its own typed client instead (`src/tin/api.ts`, `s.nft`): it also works if tin.js did not load.
+     */
+    nft: {
+        item(address: string): Promise<Nft>;
+        history(address: string, page?: PageOptions): Promise<{ transfers: Transfer[]; cursor: string | null }>;
+        ofWallet(address: string, o?: PageOptions & { collection?: string | string[] }): Promise<NftPage>;
+        /** NFT of the signed-in user (guest — `not_signed_in`, outside tin.bar — `not_in_tinbar`). */
+        mine(o?: PageOptions & { collection?: string | string[] }): Promise<NftPage>;
+        collection(address: string): Promise<Collection>;
+        items(collection: string, o?: PageOptions & { traits?: string[] }): Promise<NftPage>;
+    };
 }
 
 declare global {
