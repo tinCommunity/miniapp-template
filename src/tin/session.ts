@@ -4,7 +4,7 @@
 // (`npm run dev`) a fake tin.bar is used instead (src/tin/devTin.ts) — it is not in the build.
 // The app code talks to `Session` only.
 
-import { createTinbarApi, type NftPage, type PageOptions, type TinbarApi } from './api';
+import { createTinbarApi, type Jetton, type NftPage, type PageOptions, type TinbarApi } from './api';
 import type { TinApi, TinContext, TinErrorCode, TinTx } from './tin';
 
 export type Scheme = 'light' | 'dark';
@@ -23,6 +23,13 @@ export type NftData = TinbarApi['nft'] & {
     /** NFT of the signed-in wallet (not signed in — `not_signed_in`). */
     mine(o?: PageOptions & { collection?: string | string[] }): Promise<NftPage>;
 };
+
+/** Jetton balances (scam hidden unless `scam: true`). */
+export interface JettonData {
+    /** Jettons of the signed-in wallet (not signed in — `not_signed_in`). */
+    mine(o?: { master?: string; scam?: boolean }): Promise<Jetton[]>;
+    of(address: string, o?: { master?: string; scam?: boolean }): Promise<Jetton[]>;
+}
 
 export interface Session {
     /** tin.bar context: app, platform, `from.collection` when opened from a collection page. */
@@ -51,6 +58,8 @@ export interface Session {
     onChange(fn: (s: Session) => void): () => void;
     /** NFT data: `s.nft.mine()`, `item`, `ofWallet`, `collection`, `items`, `history`. */
     readonly nft: NftData;
+    /** Jetton balances: `s.jettons.mine()`, `s.jettons.of(address)`. */
+    readonly jettons: JettonData;
     /**
      * TON network: `s.ton.account(address)`, `s.ton.runGetMethod(address, method, args)` — from the
      * tin.bar warehouse; `s.ton.watch(address, fn)` — changes without polling. tin.js retries under
@@ -101,6 +110,10 @@ export async function startSession(opts: SessionOptions = {}): Promise<Session |
     if (!inside) return null;
     const s = tinbarSession(tin, await tin.getContext());
     const api = createTinbarApi({ origin: opts.tinbarOrigin, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
+    (s as Mutable<Session>).jettons = {
+        of: (address, o = {}) => api.jettons(address, o),
+        mine: (o = {}) => (s.wallet ? api.jettons(s.wallet, o) : Promise.reject(new WalletError('not_signed_in'))),
+    };
     (s as Mutable<Session>).nft = {
         ...api.nft,
         mine: (o = {}) => (s.wallet ? api.nft.ofWallet(s.wallet, o) : Promise.reject(new WalletError('not_signed_in'))),
@@ -161,10 +174,12 @@ export function tinbarSession(tin: TinApi, context: TinContext): Session {
             return () => void fns.delete(fn);
         },
         nft: null as unknown as NftData, // set by startSession
+        jettons: null as unknown as JettonData, // set by startSession
         ton: {
             account: (address) => wrap(tin.ton.account(address)),
             runGetMethod: (address, method, args) => wrap(tin.ton.runGetMethod(address, method, args)),
             watch: (address, fn) => wrap(tin.ton.watch(address, fn)),
+            jettons: (address, o) => wrap(tin.ton.jettons(address, o)),
         },
     };
     const setWallet = (w: string | null) => {

@@ -392,6 +392,17 @@
        * Ответ — Promise функции «перестать следить». Не больше 10 счетов сразу.
        */
       watch: watch,
+      /**
+       * Жетоны кошелька: `{ items: [{ master, wallet, balance, symbol, name, decimals, image, scam,
+       * nsfw }] }`. `{ master }` — только этот жетон; `{ scam: true }` — показать и помеченные скамом.
+       */
+      jettons: function (address, o) {
+        o = o || {};
+        return api('/wallets' + seg(address) + '/jettons', {
+          master: o.master,
+          scam: o.scam ? '1' : undefined,
+        });
+      },
     },
     /** Событие tin.bar: walletChanged, themeChanged, visibilityChanged. Ответ — отписка. */
     on: function (event, fn) {

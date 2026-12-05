@@ -140,6 +140,23 @@ describe('inside tin.bar (real tin.js)', () => {
         expect(s.initData).toBe('jwt-2');
     });
 
+    it('s.jettons — of a wallet and mine; scam only when asked', async () => {
+        const urls: string[] = [];
+        const fetch = (async (url: string) => {
+            urls.push(url);
+            return new Response(JSON.stringify({ items: [{ symbol: 'USDT' }] }), { status: 200 });
+        }) as unknown as typeof globalThis.fetch;
+        const s = (await startSession({ tin: fakeTinbar(context()).tin, fetch }))!;
+        expect(await s.jettons.mine()).toEqual([{ symbol: 'USDT' }]);
+        await s.jettons.of('UQx', { master: 'EQm', scam: true });
+        expect(urls).toEqual([
+            `https://tin.bar/api/v1/wallets/${USER}/jettons`,
+            'https://tin.bar/api/v1/wallets/UQx/jettons?master=EQm&scam=1',
+        ]);
+        const guest = (await startSession({ tin: fakeTinbar(context({ user: null })).tin, fetch }))!;
+        await expect(guest.jettons.mine()).rejects.toMatchObject({ code: 'not_signed_in' });
+    });
+
     it('s.nft.mine — NFT of the signed-in wallet; a guest gets not_signed_in', async () => {
         const urls: string[] = [];
         const fetch = (async (url: string) => {

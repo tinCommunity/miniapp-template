@@ -1,5 +1,5 @@
 // Types of tin.js v1 (https://tin.bar/tin/v1.js), loaded by a <script> tag in index.html.
-import type { Collection, Nft, NftPage, PageOptions, Transfer } from './api';
+import type { Collection, Jetton, Nft, NftPage, PageOptions, Transfer } from './api';
 
 // Copied from the tin.bar repository (apps/web/public/tin/v1.d.ts); keep in sync when tin.js changes.
 
@@ -120,6 +120,8 @@ export interface TinApi {
          * At most 10 accounts at once.
          */
         watch(address: string, fn: (account: TinAccount) => void): Promise<() => void>;
+        /** Jetton balances of a wallet (scam hidden unless `scam: true`). */
+        jettons(address: string, o?: { master?: string; scam?: boolean }): Promise<{ items: Jetton[] }>;
     };
     nft: {
         /** Re-read an NFT from the network now (after your own transfer). */

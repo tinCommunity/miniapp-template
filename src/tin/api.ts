@@ -73,6 +73,23 @@ export interface Collection {
     market: { listed: number; floors: Amount[]; sales: number; volumes: Amount[] } | null;
 }
 
+/** Jetton balance of a wallet. */
+export interface Jetton {
+    /** Jetton master (`EQ…`). */
+    master: string;
+    /** The owner's jetton wallet (`EQ…`): a jetton transfer is a message to it. */
+    wallet: string;
+    /** Integer string in the smallest units (`decimals`). */
+    balance: string;
+    symbol: string | null;
+    name: string | null;
+    decimals: number;
+    image: string | null;
+    /** Marked as scam (by the indexer, or a link in its name) — hidden unless asked. */
+    scam: boolean;
+    nsfw: boolean;
+}
+
 export interface Transfer {
     txHash: string;
     nft: string;
@@ -154,6 +171,11 @@ export function createTinbarApi(opts: ApiOptions = {}) {
     return {
         /** With a key: which app the key belongs to. */
         app: () => get<{ app: { id: number; slug: string; name: string; origin: string; status: string; verified: boolean } }>('/app').then((r) => r.app),
+        /** Jetton balances of a wallet (tin.bar keeps them fresh from the network-wide feed). */
+        jettons: (address: string, o: { master?: string; scam?: boolean } = {}) =>
+            get<{ items: Jetton[] }>(`/wallets${seg(address)}/jettons`, { master: o.master, scam: o.scam ? '1' : undefined }).then(
+                (r) => r.items,
+            ),
         nft: {
             /** Re-read an NFT from the network now (after your own transfer): 10 a minute. */
             refresh: (address: string) => get<{ queued: boolean }>(`/nfts${seg(address)}/refresh`, {}, 'POST'),

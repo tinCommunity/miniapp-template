@@ -144,6 +144,19 @@ Identical requests sent at once are merged; an answer lives 3 s. Account `status
 (for example, a burned NFT). The stack is in the toncenter v3 format; arguments are `num` (number, bigint,
 decimal or `0x` string), `cell` or `slice` (BOC base64).
 
+## Jetton balances
+
+```ts
+const mine = await s.jettons.mine();                 // [{ symbol: 'USD₮', balance: '5000000', decimals: 6, wallet, master, … }]
+const usdt = await s.jettons.of('UQ…', { master: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs' });
+```
+
+tin.bar keeps balances in its own database: the first request for a wallet loads all its jettons, then the
+network-wide feed of jetton transfers and burns keeps them fresh within seconds — no request per user goes to the
+network. Scam jettons are hidden (`{ scam: true }` to show them): marked by the indexer, or with a link or a site
+in their name (`GRAM Unlock at …ORG`-style bait). `wallet` is the owner's jetton wallet: a jetton transfer is a
+message to it (TEP-74 `0x0f8a7ea5`); tin.bar shows the user the amount with the symbol before the wallet opens.
+
 ## Your server: who is the user
 
 Inside tin.bar a signed-in user comes with `initData` — a string signed by tin.bar, like Telegram's
