@@ -201,6 +201,7 @@ export function runApp(s: Session): void {
         const img = $('img', 'icon');
         img.alt = '';
         if (j.image) img.src = j.image;
+        img.onerror = () => img.removeAttribute('src'); // the source has no picture (404): an empty circle
         const text = $('div', 'grow');
         text.append($('strong', '', j.symbol ?? short(j.master)), $('span', 'muted small', j.name ?? ''));
         row.append(img, text, $('span', 'amount', fmtUnits(j.balance, j.decimals)));
@@ -243,6 +244,7 @@ export function runApp(s: Session): void {
         img.alt = '';
         img.loading = 'lazy';
         if (n.media.thumb) img.src = n.media.thumb;
+        img.onerror = () => img.removeAttribute('src');
         tile.append(img, $('span', 'nft-name', n.name ?? `#${n.index}`));
         const price = n.sale?.prices[0];
         if (price) tile.append($('span', 'muted small', T.onSale(fmtAmount(price))));
