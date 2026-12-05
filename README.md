@@ -4,11 +4,11 @@ A starting point for a [tin.bar](https://tin.bar) mini app: a website that tin.b
 `tin.bar/app/<slug>`. Inside tin.bar the user is already signed in with their wallet, and every transfer is
 confirmed in the tin.bar window and then in the wallet: the app does not need its own wallet connection.
 
-The same page also works when it is opened on its own: then it connects the wallet through TON Connect.
-The app code does not care which mode it is in: it talks to one `Session`.
+The app works **inside tin.bar only**. Opened anywhere else, the page shows "Open in tin.bar". For local
+development `npm run dev` gives a fake tin.bar (it is not in the build).
 
 - Vite + TypeScript, no framework
-- [tin.js](https://tin.bar/tin/v1.js) bridge with types, wallet adapter with TON Connect fallback
+- [tin.js](https://tin.bar/tin/v1.js) bridge with types, one `Session` for the app
 - language (RU/EN) and light/dark theme from tin.bar
 - demo: wallet, sign-in, your NFTs, a test transfer of 0.01 TON with a comment to your own wallet, links, closing the app
 - tests of the adapter against the real tin.js and a fake tin.bar host
@@ -21,17 +21,28 @@ Use this repository as a template (**Use this template** on GitHub) or clone it,
 ```bash
 npm install
 cp .env.example .env.local   # optional settings
-npm run dev                  # http://localhost:5173 — opened on its own, TON Connect mode
+npm run dev                  # http://localhost:5173 — with a fake tin.bar
 npm test
 ```
+
+### Local development: the fake tin.bar
+
+tin.bar opens published https sites only, so `npm run dev` replaces it with a fake one
+(`src/tin/devTin.ts`, only in development):
+
+- the wallet is `VITE_DEV_WALLET` from `.env.local` (empty — a guest; "Sign in" asks for an address);
+- a transfer is **not sent**: it is shown in a confirm window and in the console;
+- NFT data is real (tin.bar open API); `initData` is null (only tin.bar signs it).
+
+Check the real flow (tin.bar window, wallet, `initData`) on the deployed page inside tin.bar.
 
 ## Add the app to tin.bar
 
 1. Deploy the page to a public HTTPS address (see [Deploy](#deploy-to-github-pages)).
 2. Sign in on tin.bar → **My apps** (`tin.bar/me/apps`) → add the page address.
    tin.bar checks that the site opens and allows the frame, then takes the icon from `apple-touch-icon`.
-3. Open `tin.bar/app/<slug>`. Put this address into `VITE_TINBAR_APP_URL` so the standalone page shows
-   an "Open in tin.bar" link.
+3. Open `tin.bar/app/<slug>`. Put this address into `VITE_TINBAR_APP_URL`: the "Open in tin.bar" button
+   on the page opened elsewhere leads there (without it — to the tin.bar app catalog).
 4. The owner of an NFT collection contract can pin the app as a tile on the collection page.
 
 Testing inside tin.bar needs the deployed page: tin.bar does not open `localhost`.
@@ -40,8 +51,9 @@ Testing inside tin.bar needs the deployed page: tin.bar does not open `localhost
 
 ```
 index.html  ── <script src="https://tin.bar/tin/v1.js">  →  window.Tin
-src/main.ts ── startSession()  ──  inside tin.bar?  ── yes → tin.js (bridge to tin.bar)
-                                                    └─ no  → TON Connect (loaded only now)
+src/main.ts ── startSession()  ──  inside tin.bar?  ── yes → runApp(s)  (src/app.ts)
+                                                    └─ no  → "Open in tin.bar"
+                (npm run dev: a fake tin.bar from src/tin/devTin.ts)
 ```
 
 | File | What |
@@ -50,26 +62,26 @@ src/main.ts ── startSession()  ──  inside tin.bar?  ── yes → tin.j
 | `src/tin/tin.d.ts` | types of tin.js v1 |
 | `src/tin/api.ts` | tin.bar open API client (NFT data) — page and server |
 | `server/verifyInitData.ts` | checks `initData` on your server (Node 18+, no dependencies) |
-| `src/main.ts` | the demo page — replace with your app |
+| `src/main.ts` | start: session or "Open in tin.bar"; the fake tin.bar in development |
+| `src/app.ts` | the demo page — replace with your app |
+| `src/tin/devTin.ts` | the fake tin.bar for `npm run dev` |
 | `src/i18n.ts` | all texts, RU/EN |
 | `src/config.ts` | build-time settings (`VITE_*`) |
-| `public/tonconnect-manifest.json` | TON Connect manifest for the standalone mode: set `url` and `iconUrl` to your site |
-| `public/icon.png` | app icon (tin.bar and TON Connect) — replace it |
+| `public/icon.png` | app icon (tin.bar takes it as `apple-touch-icon`) — replace it |
 | `test/fixtures/tin-v1.js` | copy of tin.js used by the tests — refresh it when tin.js changes |
 
 ### Session
 
 ```ts
-const s = await startSession({ network: 'mainnet', manifestUrl });
+const s = await startSession();  // null outside tin.bar
 
-s.mode            // 'tinbar' | 'standalone'
-s.wallet          // 'UQ…' or null
-s.lang, s.scheme  // from tin.bar, or the browser outside it
+s.wallet          // 'UQ…' or null (a guest)
+s.lang, s.scheme  // from tin.bar
 s.context         // tin.bar context: app, platform, `from.collection` when opened from a collection
-s.initData        // signed string for your server (inside tin.bar, signed in), or null
+s.initData        // signed string for your server (signed in), or null
 await s.getInitData();                               // a fresh one
 
-await s.connect();                                   // tin.bar sign-in window / TON Connect modal
+await s.connect();                                   // tin.bar sign-in window
 const { boc } = await s.sendTransaction({            // same format as TON Connect
     messages: [{ address: 'UQ…', amount: '10000000', payload: '<base64 BOC>' }],
 });
@@ -80,16 +92,15 @@ await s.nft.mine();                                  // NFT of the signed-in wal
 ```
 
 Errors are `WalletError` with a `code`: `user_rejected`, `not_signed_in`, `wallet_mismatch` (another wallet is
-connected than the one signed in on tin.bar), `busy` (another transfer is waiting), `bad_params`, `wrong_network`,
+connected than the one signed in on tin.bar), `busy` (another transfer is waiting), `bad_params`,
 `rate_limited`, `timeout`, `internal`.
 
 ### Rules of tin.bar
 
-- **Network**: tin.bar works on mainnet. A `VITE_NETWORK=testnet` build refuses transfers inside tin.bar
-  (`wrong_network`); use testnet only for the standalone mode.
+- **Network**: tin.bar works on mainnet: the app's contracts must be on mainnet too.
 - **Transfers**: 1–4 messages, amounts in nanotons as integer strings, `validUntil` at most 5 minutes ahead
-  (by default 5 minutes). The adapter checks the same limits in both modes. tin.bar shows the user the app name,
-  domain, amounts and recipients before the wallet opens.
+  (by default 5 minutes). `Session` checks the same limits before any window. tin.bar shows the user the app
+  name, domain, amounts and recipients before the wallet opens.
 - **The wallet address is for display only.** Do not trust `s.wallet` on your server: anyone can call your API with
   any address. Send `initData` instead and verify it (see [Your server](#your-server-who-is-the-user)).
 - **Frame**: the site must allow tin.bar to frame it — `Content-Security-Policy: frame-ancestors https://tin.bar`
@@ -134,9 +145,6 @@ Public keys: `https://tin.bar/api/miniapps/jwks` (cache them; `verifyInitData` d
 with EdDSA works as well, e.g. `jose`: `jwtVerify(token, createRemoteJWKSet(url), { issuer:
 'https://tin.bar', audience: 'tinbar:app:17' })`.
 
-Outside tin.bar (`mode: 'standalone'`) there is no `initData`: the server has to check the wallet
-itself (TON Connect `ton_proof`).
-
 Your app id: tin.bar → **My apps** → **API keys**.
 
 ## Secret key (server → tin.bar API)
@@ -155,7 +163,7 @@ Read-only data about NFT, the same for the page and for your server (`src/tin/ap
 dependencies):
 
 ```ts
-// page — works inside tin.bar and on its own, no key
+// page — no key
 const { items, cursor } = await s.nft.mine({ limit: 20 });   // NFT of the signed-in wallet
 await s.nft.ofWallet('UQ…', { collection: 'EQ…', cursor });  // any wallet, optionally by collection
 await s.nft.collection('EQ…');      // name, picture, owners, market: listed, floor, volume
@@ -190,7 +198,6 @@ The REST endpoints, if you do not use this client: `GET https://tin.bar/api/v1/n
 ## Deploy to GitHub Pages
 
 One time: repository **Settings → Pages → Source: Deploy from a branch → `gh-pages`, `/ (root)`**.
-Set `url` and `iconUrl` in `public/tonconnect-manifest.json` to the Pages address.
 
 ```bash
 npm run deploy   # builds and pushes dist/ to the gh-pages branch

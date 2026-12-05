@@ -1,61 +1,51 @@
-// One API for the app, two ways to work:
-//  - inside tin.bar: through tin.js (the user is already signed in on tin.bar, every transfer is
-//    confirmed in the tin.bar window and then in the wallet);
-//  - opened on its own: through TON Connect (the page connects the wallet itself).
-// The app code calls only `Session` and does not care where it runs.
+// The app works inside tin.bar only: the user is already signed in on tin.bar, every transfer is
+// confirmed in the tin.bar window and then in the wallet. Opened anywhere else, `startSession()`
+// returns null and the page shows "Open in tin.bar" (see main.ts). For local development
+// (`npm run dev`) a fake tin.bar is used instead (src/tin/devTin.ts) — it is not in the build.
+// The app code talks to `Session` only.
 
 import { createTinbarApi, type NftPage, type PageOptions, type TinbarApi } from './api';
 import type { TinApi, TinContext, TinErrorCode, TinTx } from './tin';
 
-export type Mode = 'tinbar' | 'standalone';
 export type Scheme = 'light' | 'dark';
-export type Network = 'mainnet' | 'testnet';
-export type WalletErrorCode = TinErrorCode | 'wrong_network';
 
 export class WalletError extends Error {
-    readonly code: WalletErrorCode;
-    constructor(code: WalletErrorCode, message?: string) {
+    readonly code: TinErrorCode;
+    constructor(code: TinErrorCode, message?: string) {
         super(message || code);
         this.name = 'WalletError';
         this.code = code;
     }
 }
 
-/** NFT data from the tin.bar open API (read-only); works in both modes. */
+/** NFT data from the tin.bar open API (read-only). */
 export type NftData = TinbarApi['nft'] & {
     /** NFT of the signed-in wallet (not signed in — `not_signed_in`). */
     mine(o?: PageOptions & { collection?: string | string[] }): Promise<NftPage>;
 };
 
 export interface Session {
-    readonly mode: Mode;
-    /** tin.bar context (app, platform, where it was opened from); null outside tin.bar. */
-    readonly context: TinContext | null;
-    /** UI language: tin.bar's one, or the browser's outside tin.bar. */
+    /** tin.bar context: app, platform, `from.collection` when opened from a collection page. */
+    readonly context: TinContext;
+    /** tin.bar language (`ru`, `en`, …). */
     readonly lang: string;
     readonly scheme: Scheme;
-    /** User-friendly address (`UQ…`) or null — not signed in. Show it; do not trust it on a server. */
+    /** User-friendly address (`UQ…`) or null — a guest. Show it; do not trust it on a server. */
     readonly wallet: string | null;
     /**
-     * Inside tin.bar, signed in: a string signed by tin.bar for your server (JWT, 1 hour). Send it to
-     * your server and verify it there (`server/verifyInitData.ts`). null outside tin.bar: there the
-     * server must check the wallet itself (TON Connect `ton_proof`).
+     * Signed in: a string signed by tin.bar for your server (JWT, 1 hour). Send it to your server and
+     * verify it there (`server/verifyInitData.ts`). null — a guest.
      */
     readonly initData: string | null;
     /** A fresh `initData` (asks tin.bar again; the one in `initData` may be close to expiry). */
     getInitData(): Promise<string | null>;
-    /** The wallet is on another network than the app (`VITE_NETWORK`): transfers are refused. */
-    readonly wrongNetwork: boolean;
-    /** Only outside tin.bar: inside, the user signs out on tin.bar itself. */
-    readonly canDisconnect: boolean;
-    /** Sign in (tin.bar window or TON Connect modal); resolves with the address. */
+    /** Sign in on tin.bar (its window); resolves with the address. */
     connect(): Promise<string>;
-    disconnect(): Promise<void>;
-    /** Same format as TON Connect. Resolves with the signed message BOC. */
+    /** Same format as TON Connect. Confirmed in the tin.bar window and the wallet; resolves with the BOC. */
     sendTransaction(tx: TinTx): Promise<{ boc: string }>;
-    /** Inside tin.bar — after the tin.bar "Leave to …?" window; outside — a new tab. */
+    /** Opens a link after the tin.bar "Leave to …?" window (tin.bar links — inside tin.bar). */
     openLink(url: string): Promise<void>;
-    /** Closes the mini app (like "×" on tin.bar); does nothing outside tin.bar. */
+    /** Closes the mini app (like "×" on tin.bar). */
     close(): Promise<void>;
     /** Wallet or theme changed. Returns unsubscribe. */
     onChange(fn: (s: Session) => void): () => void;
@@ -64,10 +54,7 @@ export interface Session {
 }
 
 export interface SessionOptions {
-    network: Network;
-    /** TON Connect manifest URL (used only outside tin.bar). */
-    manifestUrl: string;
-    /** For tests; default — `window.Tin` from https://tin.bar/tin/v1.js. */
+    /** Default — `window.Tin` from https://tin.bar/tin/v1.js (or the fake one in development). */
     tin?: TinApi;
     /** tin.bar address for NFT data (`https://tin.bar`). */
     tinbarOrigin?: string;
@@ -75,7 +62,7 @@ export interface SessionOptions {
     fetch?: typeof fetch;
 }
 
-/** Limits of tin.bar (`checkBridgeTx`), checked in both modes so the app behaves the same everywhere. */
+/** Limits of tin.bar (`checkBridgeTx`): checked here too, so a wrong transfer fails before any window. */
 export const TX_LIMITS = { messages: 4, validSec: 300 } as const;
 const NANO_RE = /^(0|[1-9]\d{0,29})$/;
 
@@ -95,17 +82,18 @@ export function checkTx(tx: TinTx, nowSec = Math.floor(Date.now() / 1000)): Requ
     return { validUntil: Math.min(tx.validUntil ?? max, max), messages: list };
 }
 
-export async function startSession(opts: SessionOptions): Promise<Session> {
+/** Inside tin.bar — the session; anywhere else — null (show "Open in tin.bar"). */
+export async function startSession(opts: SessionOptions = {}): Promise<Session | null> {
     const tin = 'tin' in opts ? opts.tin : window.Tin;
+    if (!tin) return null;
     let inside = false;
-    if (tin) {
-        try {
-            inside = await tin.ready();
-        } catch {
-            inside = false;
-        }
+    try {
+        inside = await tin.ready();
+    } catch {
+        inside = false;
     }
-    const s = tin && inside ? tinbarSession(tin, await tin.getContext(), opts.network) : await standaloneSession(opts);
+    if (!inside) return null;
+    const s = tinbarSession(tin, await tin.getContext());
     const api = createTinbarApi({ origin: opts.tinbarOrigin, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
     (s as Mutable<Session>).nft = {
         ...api.nft,
@@ -114,22 +102,9 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
     return s;
 }
 
-// ---------- common ----------
+// ---------- inside tin.bar ----------
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
-
-function emitter(s: Session) {
-    const fns = new Set<(s: Session) => void>();
-    return {
-        on(fn: (s: Session) => void) {
-            fns.add(fn);
-            return () => void fns.delete(fn);
-        },
-        emit() {
-            for (const fn of [...fns]) fn(s);
-        },
-    };
-}
 
 function toWalletError(e: unknown): WalletError {
     if (e instanceof WalletError) return e;
@@ -146,11 +121,12 @@ async function wrap<T>(p: Promise<T>): Promise<T> {
     }
 }
 
-// ---------- inside tin.bar ----------
-
-export function tinbarSession(tin: TinApi, context: TinContext, network: Network): Session {
+export function tinbarSession(tin: TinApi, context: TinContext): Session {
+    const fns = new Set<(s: Session) => void>();
+    const emit = () => {
+        for (const fn of [...fns]) fn(s);
+    };
     const s: Mutable<Session> = {
-        mode: 'tinbar',
         context,
         lang: context.lang,
         scheme: context.theme?.scheme === 'dark' ? 'dark' : 'light',
@@ -161,34 +137,29 @@ export function tinbarSession(tin: TinApi, context: TinContext, network: Network
             s.initData = fresh.initData ?? null;
             return s.initData;
         },
-        // tin.bar sends transfers to mainnet only
-        wrongNetwork: network !== 'mainnet',
-        canDisconnect: false,
         async connect() {
             if (s.wallet) return s.wallet;
             const { wallet } = await wrap(tin.wallet.connect());
             setWallet(wallet);
             return wallet;
         },
-        async disconnect() {},
-        async sendTransaction(tx) {
-            if (s.wrongNetwork) throw new WalletError('wrong_network', 'tin.bar works on mainnet');
-            return wrap(tin.wallet.sendTransaction(checkTx(tx)));
-        },
+        sendTransaction: (tx) => wrap(tin.wallet.sendTransaction(checkTx(tx))),
         async openLink(url) {
             await wrap(tin.openLink(url));
         },
         async close() {
             await wrap(tin.close());
         },
-        onChange: (fn) => ev.on(fn),
+        onChange(fn) {
+            fns.add(fn);
+            return () => void fns.delete(fn);
+        },
         nft: null as unknown as NftData, // set by startSession
     };
-    const ev = emitter(s);
     const setWallet = (w: string | null) => {
         if (s.wallet === w) return;
         s.wallet = w;
-        ev.emit();
+        emit();
     };
     tin.on('walletChanged', (d) => {
         const data = d as { wallet?: string | null; initData?: string | null } | null;
@@ -199,100 +170,8 @@ export function tinbarSession(tin: TinApi, context: TinContext, network: Network
         const scheme = (d as { scheme?: string } | null)?.scheme;
         if ((scheme === 'light' || scheme === 'dark') && scheme !== s.scheme) {
             s.scheme = scheme;
-            ev.emit();
+            emit();
         }
     });
-    return s;
-}
-
-// ---------- opened on its own: TON Connect ----------
-
-async function standaloneSession(opts: SessionOptions): Promise<Session> {
-    // loaded only outside tin.bar: inside, the app does not download TON Connect at all
-    const { TonConnectUI, THEME, CHAIN, UserRejectsError, toUserFriendlyAddress } = await import('@tonconnect/ui');
-    const chain = opts.network === 'mainnet' ? CHAIN.MAINNET : CHAIN.TESTNET;
-    const lang: 'ru' | 'en' = (navigator.language || 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en';
-    const dark = window.matchMedia('(prefers-color-scheme: dark)');
-    const theme = () => (dark.matches ? THEME.DARK : THEME.LIGHT);
-    const ui = new TonConnectUI({ manifestUrl: opts.manifestUrl, language: lang, uiPreferences: { theme: theme() } });
-
-    const s: Mutable<Session> = {
-        mode: 'standalone',
-        context: null,
-        lang,
-        scheme: dark.matches ? 'dark' : 'light',
-        wallet: null,
-        initData: null,
-        async getInitData() {
-            return null;
-        },
-        wrongNetwork: false,
-        canDisconnect: true,
-        connect() {
-            if (s.wallet) return Promise.resolve(s.wallet);
-            return new Promise<string>((resolve, reject) => {
-                const offStatus = ui.onStatusChange((w) => {
-                    if (!w) return;
-                    done();
-                    readWallet();
-                    resolve(s.wallet!);
-                });
-                const offModal = ui.onModalStateChange((st) => {
-                    if (st.status === 'closed' && st.closeReason === 'action-cancelled') {
-                        done();
-                        reject(new WalletError('user_rejected'));
-                    }
-                });
-                const done = () => {
-                    offStatus();
-                    offModal();
-                };
-                ui.openModal().catch((e) => {
-                    done();
-                    reject(toWalletError(e));
-                });
-            });
-        },
-        async disconnect() {
-            if (ui.connected) await wrap(ui.disconnect());
-        },
-        async sendTransaction(tx) {
-            if (!s.wallet) throw new WalletError('not_signed_in');
-            if (s.wrongNetwork) throw new WalletError('wrong_network', `switch the wallet to ${opts.network}`);
-            const { validUntil, messages } = checkTx(tx);
-            try {
-                const res = await ui.sendTransaction({ validUntil, network: chain, messages });
-                return { boc: res.boc };
-            } catch (e) {
-                if (e instanceof UserRejectsError) throw new WalletError('user_rejected');
-                throw toWalletError(e);
-            }
-        },
-        async openLink(url) {
-            window.open(url, '_blank', 'noopener');
-        },
-        async close() {},
-        onChange: (fn) => ev.on(fn),
-        nft: null as unknown as NftData, // set by startSession
-    };
-    const ev = emitter(s);
-
-    const readWallet = () => {
-        const acc = ui.wallet?.account;
-        const wallet = acc ? toUserFriendlyAddress(acc.address, acc.chain === CHAIN.TESTNET) : null;
-        const wrongNetwork = !!acc && acc.chain !== chain;
-        if (wallet === s.wallet && wrongNetwork === s.wrongNetwork) return false;
-        s.wallet = wallet;
-        s.wrongNetwork = wrongNetwork;
-        return true;
-    };
-    ui.onStatusChange(() => readWallet() && ev.emit());
-    dark.addEventListener('change', () => {
-        s.scheme = dark.matches ? 'dark' : 'light';
-        ui.uiOptions = { uiPreferences: { theme: theme() } };
-        ev.emit();
-    });
-    await ui.connectionRestored;
-    readWallet();
     return s;
 }

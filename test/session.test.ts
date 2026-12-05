@@ -76,19 +76,17 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
 describe('inside tin.bar (real tin.js)', () => {
     it('takes wallet, language and theme from tin.bar', async () => {
         const { tin, calls } = fakeTinbar(context({ initData: 'jwt-1' }));
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
-        expect(s.mode).toBe('tinbar');
+        const s = (await startSession({ tin }))!;
         expect(s.wallet).toBe(USER);
         expect(s.lang).toBe('ru');
         expect(s.scheme).toBe('dark');
-        expect(s.canDisconnect).toBe(false);
         expect(s.initData).toBe('jwt-1');
         expect(calls.map((c) => c.method)).toEqual(['ready', 'getContext']);
     });
 
     it('sends a transfer through the bridge with tin.bar limits applied', async () => {
         const { tin, calls } = fakeTinbar(context(), { 'wallet.sendTransaction': () => ({ result: { boc: 'te6c' } }) });
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
+        const s = (await startSession({ tin }))!;
         const now = Math.floor(Date.now() / 1000);
         const res = await s.sendTransaction({ validUntil: now + 3600, messages: [{ address: USER, amount: '10000000' }] });
         expect(res).toEqual({ boc: 'te6c' });
@@ -102,7 +100,7 @@ describe('inside tin.bar (real tin.js)', () => {
         const { tin } = fakeTinbar(context(), {
             'wallet.sendTransaction': () => ({ error: { code: 'user_rejected', message: 'no' } }),
         });
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
+        const s = (await startSession({ tin }))!;
         const err = await s.sendTransaction({ messages: [{ address: USER, amount: '1' }] }).catch((e) => e);
         expect(err).toBeInstanceOf(WalletError);
         expect(err.code).toBe('user_rejected');
@@ -112,7 +110,7 @@ describe('inside tin.bar (real tin.js)', () => {
         const { tin, emit } = fakeTinbar(context({ user: null, theme: { scheme: 'light' } }), {
             'wallet.connect': () => ({ result: { wallet: USER } }),
         });
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
+        const s = (await startSession({ tin }))!;
         const changes = vi.fn();
         s.onChange(changes);
         expect(s.wallet).toBeNull();
@@ -130,21 +128,13 @@ describe('inside tin.bar (real tin.js)', () => {
         expect(changes).toHaveBeenCalledTimes(3);
     });
 
-    it('a testnet build refuses transfers inside tin.bar (tin.bar is mainnet)', async () => {
-        const { tin, calls } = fakeTinbar(context());
-        const s = await startSession({ network: 'testnet', manifestUrl: 'x', tin });
-        expect(s.wrongNetwork).toBe(true);
-        const err = await s.sendTransaction({ messages: [{ address: USER, amount: '1' }] }).catch((e) => e);
-        expect(err.code).toBe('wrong_network');
-        expect(calls.some((c) => c.method === 'wallet.sendTransaction')).toBe(false);
-    });
 
     it('getInitData asks tin.bar for a fresh string', async () => {
         let n = 0;
         const { tin } = fakeTinbar(context(), {
             getContext: () => ({ result: context({ initData: `jwt-${++n}` }) }),
         });
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
+        const s = (await startSession({ tin }))!;
         expect(s.initData).toBe('jwt-1');
         expect(await s.getInitData()).toBe('jwt-2');
         expect(s.initData).toBe('jwt-2');
@@ -156,16 +146,16 @@ describe('inside tin.bar (real tin.js)', () => {
             urls.push(url);
             return new Response(JSON.stringify({ items: [], cursor: null }), { status: 200 });
         }) as unknown as typeof globalThis.fetch;
-        const signed = await startSession({ network: 'mainnet', manifestUrl: 'x', tin: fakeTinbar(context()).tin, fetch });
+        const signed = (await startSession({ tin: fakeTinbar(context()).tin, fetch }))!;
         expect(await signed.nft.mine({ limit: 3 })).toEqual({ items: [], cursor: null });
         expect(urls).toEqual([`https://tin.bar/api/v1/wallets/${USER}/nfts?limit=3`]);
-        const guest = await startSession({ network: 'mainnet', manifestUrl: 'x', tin: fakeTinbar(context({ user: null })).tin, fetch });
+        const guest = (await startSession({ tin: fakeTinbar(context({ user: null })).tin, fetch }))!;
         await expect(guest.nft.mine()).rejects.toMatchObject({ code: 'not_signed_in' });
     });
 
     it('openLink and close go to tin.bar', async () => {
         const { tin, calls } = fakeTinbar(context());
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
+        const s = (await startSession({ tin }))!;
         await s.openLink('https://ton.org');
         await s.close();
         expect(calls.slice(-2)).toEqual([
@@ -188,71 +178,52 @@ describe('checkTx (same limits as tin.bar)', () => {
     });
 });
 
-describe('opened on its own (TON Connect)', () => {
-    it('falls back to TON Connect when tin.bar does not answer', async () => {
-        const ui = await mockTonConnect();
-        const tin = { ready: async () => false } as unknown as TinApi;
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'https://app.example/m.json', tin });
-        expect(s.mode).toBe('standalone');
-        expect(s.context).toBeNull();
-        expect(s.wallet).toBeNull();
-        expect(s.initData).toBeNull();
-        expect(await s.getInitData()).toBeNull();
-
-        const addr = await s.connect();
-        expect(addr).toMatch(/^UQ/);
-        expect(s.wallet).toBe(addr);
-        expect(s.canDisconnect).toBe(true);
-
-        const res = await s.sendTransaction({ messages: [{ address: addr, amount: '5' }] });
-        expect(res).toEqual({ boc: 'boc' });
-        expect(ui.sent[0]).toMatchObject({ network: '-239', messages: [{ address: addr, amount: '5' }] });
-
-        ui.reject = true;
-        const err = await s.sendTransaction({ messages: [{ address: addr, amount: '5' }] }).catch((e) => e);
-        expect(err.code).toBe('user_rejected');
-    });
-
-    it('works without tin.js at all (script failed to load)', async () => {
-        await mockTonConnect();
-        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin: undefined });
-        expect(s.mode).toBe('standalone');
+describe('outside tin.bar', () => {
+    it('opened on its own or tin.js did not load — no session (the page shows "Open in tin.bar")', async () => {
+        const notInside = { ready: async () => false } as unknown as TinApi;
+        expect(await startSession({ tin: notInside })).toBeNull();
+        expect(await startSession({ tin: undefined })).toBeNull();
+        const broken = { ready: async () => Promise.reject(new Error('x')) } as unknown as TinApi;
+        expect(await startSession({ tin: broken })).toBeNull();
     });
 });
 
-async function mockTonConnect() {
-    vi.stubGlobal('window', {
-        matchMedia: () => ({ matches: false, addEventListener() {} }),
-        open: vi.fn(),
+describe('fake tin.bar for npm run dev', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
     });
-    const state = { sent: [] as unknown[], reject: false };
-    // @tonconnect/ui re-exports these from @tonconnect/sdk (the UI part needs a real browser)
-    const { CHAIN, UserRejectsError, toUserFriendlyAddress } = await import('@tonconnect/sdk');
-    class FakeUI {
-        wallet: unknown = null;
-        connected = false;
-        connectionRestored = Promise.resolve(false);
-        uiOptions = {};
-        private status: Array<(w: unknown) => void> = [];
-        onStatusChange(fn: (w: unknown) => void) {
-            this.status.push(fn);
-            return () => (this.status = this.status.filter((f) => f !== fn));
-        }
-        onModalStateChange() {
-            return () => {};
-        }
-        async openModal() {
-            this.wallet = { account: { address: '0:' + 'ab'.repeat(32), chain: CHAIN.MAINNET } };
-            this.connected = true;
-            this.status.slice().forEach((f) => f(this.wallet));
-        }
-        async disconnect() {}
-        async sendTransaction(tx: unknown) {
-            if (state.reject) throw new UserRejectsError();
-            state.sent.push(tx);
-            return { boc: 'boc' };
-        }
+    function devWindow(confirmAnswer: boolean) {
+        const confirm = vi.fn(() => confirmAnswer);
+        vi.stubGlobal('window', {
+            matchMedia: () => ({ matches: false, addEventListener() {} }),
+            confirm,
+            prompt: () => null,
+            open: vi.fn(),
+        });
+        return confirm;
     }
-    vi.doMock('@tonconnect/ui', () => ({ TonConnectUI: FakeUI, THEME: { LIGHT: 'LIGHT', DARK: 'DARK' }, CHAIN, UserRejectsError, toUserFriendlyAddress }));
-    return state;
-}
+
+    it('wallet from VITE_DEV_WALLET; a transfer is only shown, not sent', async () => {
+        vi.stubEnv('VITE_DEV_WALLET', USER);
+        const confirm = devWindow(true);
+        const { devTin } = await import('../src/tin/devTin');
+        const s = (await startSession({ tin: devTin(undefined) }))!;
+        expect(s.wallet).toBe(USER);
+        expect(s.initData).toBeNull();
+        const res = await s.sendTransaction({ messages: [{ address: USER, amount: '1' }] });
+        expect(res).toEqual({ boc: 'dev-not-sent' });
+        expect(confirm).toHaveBeenCalledOnce();
+    });
+
+    it('a guest: "Sign in" cancelled — user_rejected; transfer cancelled — user_rejected', async () => {
+        vi.stubEnv('VITE_DEV_WALLET', '');
+        devWindow(false);
+        const { devTin } = await import('../src/tin/devTin');
+        const s = (await startSession({ tin: devTin(undefined) }))!;
+        expect(s.wallet).toBeNull();
+        await expect(s.connect()).rejects.toMatchObject({ code: 'user_rejected' });
+        await expect(s.sendTransaction({ messages: [{ address: USER, amount: '1' }] })).rejects.toMatchObject({
+            code: 'user_rejected',
+        });
+    });
+});
