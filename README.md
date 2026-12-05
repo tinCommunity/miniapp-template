@@ -10,7 +10,13 @@ development `npm run dev` gives a fake tin.bar (it is not in the build).
 - Vite + TypeScript, no framework
 - [tin.js](https://tin.bar/tin/v1.js) bridge with types, one `Session` for the app
 - language (RU/EN) and light/dark theme from tin.bar
-- demo: wallet, sign-in, your NFTs, a test transfer of 0.01 TON with a comment to your own wallet, links, closing the app
+- demo — everything an app gets from tin.bar:
+  - wallet: address, **live TON balance** (`s.ton.watch`), how many messages it signs at once, `initData`;
+  - **jettons** with balances (`s.jettons.mine`), scam hidden unless asked;
+  - **NFTs** (`s.nft.mine`); tap one — metadata, attributes, sale, collection stats, history and its
+    `get_nft_data` read for people (numbers, addresses, texts);
+  - **any get-method** of any contract (`s.ton.runGetMethod`) with presets (`seqno`, `get_public_key`);
+  - a test transfer of 0.01 TON with a comment to your own wallet, links, closing the app
 - tests of the adapter against the real tin.js and a fake tin.bar host
 - deploy to GitHub Pages
 

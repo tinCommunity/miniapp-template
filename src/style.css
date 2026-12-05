@@ -54,3 +54,29 @@ pre { margin: 0; width: 100%; overflow: auto; padding: 10px; border-radius: 10px
 .stub { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
 .stub img { width: 72px; height: 72px; border-radius: 18px; }
 .stub .btn { text-decoration: none; }
+
+.stack { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; }
+.kv { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 6px 12px; margin: 0; width: 100%; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rows { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.row-item { display: flex; align-items: center; gap: 10px; }
+.row-item .icon { width: 32px; height: 32px; border-radius: 50%; background: var(--line); flex: none; }
+.grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.grow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amount { font-variant-numeric: tabular-nums; font-weight: 600; }
+.check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.nft { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.detail { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg); position: relative; }
+.detail .link-btn { position: absolute; top: 6px; right: 10px; font-size: 22px; }
+.detail-head { display: flex; gap: 12px; align-items: center; }
+.detail-head img { width: 96px; height: 96px; border-radius: 10px; object-fit: cover; background: var(--line); }
+h3 { font-size: 16px; margin: 0; }
+h4 { font-size: 14px; margin: 6px 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .badge { margin: 0; }
+.badge.warn { color: var(--warn); }
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.field { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.btn.small { padding: 6px 10px; font-size: 13px; }
+.stack-items { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
