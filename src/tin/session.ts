@@ -53,7 +53,8 @@ export interface Session {
     readonly nft: NftData;
     /**
      * TON network: `s.ton.account(address)`, `s.ton.runGetMethod(address, method, args)` — from the
-     * tin.bar warehouse; tin.js retries under load; errors — `WalletError` (`rate_limited`, `network`, …).
+     * tin.bar warehouse; `s.ton.watch(address, fn)` — changes without polling. tin.js retries under
+     * load; errors — `WalletError` (`rate_limited`, `network`, …).
      */
     readonly ton: TinApi['ton'];
 }
@@ -163,6 +164,7 @@ export function tinbarSession(tin: TinApi, context: TinContext): Session {
         ton: {
             account: (address) => wrap(tin.ton.account(address)),
             runGetMethod: (address, method, args) => wrap(tin.ton.runGetMethod(address, method, args)),
+            watch: (address, fn) => wrap(tin.ton.watch(address, fn)),
         },
     };
     const setWallet = (w: string | null) => {

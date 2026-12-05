@@ -61,7 +61,26 @@ export function devTin(real: TinApi | undefined): TinApi {
         },
         nft: real?.nft ?? ({} as TinApi['nft']),
         // real network data: the tin.bar warehouse through the real tin.js
-        ton: real?.ton ?? ({} as TinApi['ton']),
+        ton: real
+            ? {
+                  ...real.ton,
+                  // no bridge outside tin.bar: watch by asking every 5 s (tin.bar pushes changes instead)
+                  async watch(address, fn) {
+                      let last = '';
+                      const check = async () => {
+                          const acc = await real.ton.account(address).catch(() => null);
+                          const key = acc ? `${acc.status}:${acc.lastTxLt}` : '';
+                          if (acc && key !== last) {
+                              last = key;
+                              fn(acc);
+                          }
+                      };
+                      await check();
+                      const timer = setInterval(() => void check(), 5_000);
+                      return () => clearInterval(timer);
+                  },
+              }
+            : ({} as TinApi['ton']),
         on(event, fn) {
             const set = listeners.get(event) ?? new Set();
             listeners.set(event, set.add(fn));

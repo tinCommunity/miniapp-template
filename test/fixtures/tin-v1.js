@@ -128,7 +128,7 @@
     503: 'unavailable',
   };
 
-  function api(path, query) {
+  function api(path, query, method) {
     var q = [];
     Object.keys(query || {}).forEach(function (k) {
       var v = query[k];
@@ -138,7 +138,8 @@
       });
     });
     var url = API + path + (q.length ? '?' + q.join('&') : '');
-    return fetch(url, { credentials: 'omit' }).then(
+    // POST без тела — «простой» запрос: без предварительного OPTIONS
+    return fetch(url, { method: method || 'GET', credentials: 'omit' }).then(
       function (res) {
         return res
           .json()
@@ -251,6 +252,47 @@
     });
   }
 
+  // --- слежение за счётом: tin.bar шлёт событие `tonAccount`, когда счёт изменился (новая
+  // транзакция или счёта больше нет — например, NFT сожжён). Без опросов из приложения.
+  var watchers = {};
+
+  function onTonAccount(d) {
+    var list = d && watchers[d.address];
+    if (!list) return;
+    list.slice().forEach(function (fn) {
+      try {
+        fn(d.account);
+      } catch (err) {
+        setTimeout(function () {
+          throw err;
+        });
+      }
+    });
+  }
+
+  /** Ответ — функция «перестать следить»; `fn` сразу получает состояние сейчас, дальше — изменения. */
+  function watch(address, fn) {
+    var a = String(address);
+    if (typeof fn !== 'function') return Promise.reject(TinError('bad_params', 'fn expected'));
+    return call('ton.watch', { address: a }).then(function (r) {
+      var list = watchers[a] || (watchers[a] = []);
+      list.push(fn);
+      if (r && r.account) fn(r.account);
+      var stopped = false;
+      return function () {
+        if (stopped) return;
+        stopped = true;
+        var l = watchers[a] || [];
+        var i = l.indexOf(fn);
+        if (i >= 0) l.splice(i, 1);
+        if (!l.length) {
+          delete watchers[a];
+          call('ton.unwatch', { address: a }).catch(function () {});
+        }
+      };
+    });
+  }
+
   window.Tin = {
     version: VERSION,
     /** Открыт ли сайт во фрейме (возможно, tin.bar; точно — после `ready()`). */
@@ -298,6 +340,10 @@
      * `{ items, cursor }`: следующая страница — `{ cursor }`; `cursor: null` — последняя.
      */
     nft: {
+      /** Перечитать NFT из сети сейчас (после своего перевода): `{ queued }`. */
+      refresh: function (address) {
+        return api('/nfts' + seg(address) + '/refresh', null, 'POST');
+      },
       /** NFT по адресу (404 → `not_found`). */
       item: function (address) {
         return api('/nfts' + seg(address)).then(function (r) {
@@ -341,6 +387,11 @@
       account: account,
       /** `{ exitCode, gasUsed, stack }` — стек как у toncenter v3 (`{ type: 'num', value: '0x…' }`). */
       runGetMethod: runGetMethod,
+      /**
+       * Следить за счётом (только внутри tin.bar): `fn(account)` — сразу и при каждом изменении.
+       * Ответ — Promise функции «перестать следить». Не больше 10 счетов сразу.
+       */
+      watch: watch,
     },
     /** Событие tin.bar: walletChanged, themeChanged, visibilityChanged. Ответ — отписка. */
     on: function (event, fn) {
@@ -352,4 +403,5 @@
       };
     },
   };
+  window.Tin.on('tonAccount', onTonAccount);
 })();

@@ -28,6 +28,14 @@ describe('createTinbarApi', () => {
         }
     });
 
+    it('refresh: POST without a body', async () => {
+        const f = fakeFetch(200, { queued: true });
+        const api = createTinbarApi({ fetch: f as unknown as typeof fetch });
+        expect(await api.nft.refresh('EQ1')).toEqual({ queued: true });
+        expect(f.mock.calls[0]![0]).toBe('https://tin.bar/api/v1/nfts/EQ1/refresh');
+        expect(f.mock.calls[0]![1]?.method).toBe('POST');
+    });
+
     it('server: the key goes in Authorization; another tin.bar (stand) by origin', async () => {
         const f = fakeFetch(200, { app: { id: 17 } });
         const api = createTinbarApi({ origin: 'https://test.tin.bar/', key: 'tin_sk_x', fetch: f as unknown as typeof fetch });

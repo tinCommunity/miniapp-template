@@ -189,6 +189,14 @@ describe('s.ton — TON network through tin.js', () => {
         } as unknown as TinApi;
         const s = tinbarSession(tin, context());
         const args = [{ type: 'num' as const, value: 255 }];
+        const stop = () => {};
+        (tin.ton as unknown as { watch: unknown }).watch = vi.fn(async (_a: string, fn: (x: unknown) => void) => {
+            fn({ status: 'active' });
+            return stop;
+        });
+        const seen: unknown[] = [];
+        expect(await s.ton.watch('EQx', (acc) => seen.push(acc))).toBe(stop);
+        expect(seen).toEqual([{ status: 'active' }]);
         expect(await s.ton.runGetMethod('EQx', 'get_denomination', args)).toBe(result);
         expect(runGetMethod).toHaveBeenCalledWith('EQx', 'get_denomination', args);
         const err = await s.ton.account('EQx').catch((e) => e);

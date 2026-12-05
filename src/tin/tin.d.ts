@@ -59,7 +59,7 @@ export interface TinTx {
     messages: TinTxMessage[];
 }
 
-export type TinEvent = 'walletChanged' | 'themeChanged' | 'visibilityChanged';
+export type TinEvent = 'walletChanged' | 'themeChanged' | 'visibilityChanged' | 'tonAccount';
 
 /** TON account. `nonexist` — no account (for example, a burned NFT). */
 export interface TinAccount {
@@ -114,8 +114,16 @@ export interface TinApi {
     ton: {
         account(address: string): Promise<TinAccount>;
         runGetMethod(address: string, method: string, args?: TinStackArg[]): Promise<TinGetMethodResult>;
+        /**
+         * Watch an account (inside tin.bar): `fn` gets its state right away and on every change (a new
+         * transaction, the account is gone — e.g. an NFT was burned). Resolves with "stop watching".
+         * At most 10 accounts at once.
+         */
+        watch(address: string, fn: (account: TinAccount) => void): Promise<() => void>;
     };
     nft: {
+        /** Re-read an NFT from the network now (after your own transfer). */
+        refresh(address: string): Promise<{ queued: boolean }>;
         item(address: string): Promise<Nft>;
         history(address: string, page?: PageOptions): Promise<{ transfers: Transfer[]; cursor: string | null }>;
         ofWallet(address: string, o?: PageOptions & { collection?: string | string[] }): Promise<NftPage>;

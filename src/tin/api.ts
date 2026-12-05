@@ -50,6 +50,8 @@ export interface Nft {
     /** Owner (the seller if it is on sale); null — burned. */
     owner: string | null;
     sale: Sale | null;
+    /** Metadata URL of the NFT (its kind in the collection, without a get-method); null — unknown. */
+    content: string | null;
     nsfw: boolean;
     scam: boolean;
     updatedAt: string;
@@ -127,7 +129,7 @@ export function createTinbarApi(opts: ApiOptions = {}) {
     const base = `${(opts.origin ?? 'https://tin.bar').replace(/\/$/, '')}/api/v1`;
     const doFetch = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 
-    async function get<T>(path: string, query: Record<string, unknown> = {}): Promise<T> {
+    async function get<T>(path: string, query: Record<string, unknown> = {}, method: 'GET' | 'POST' = 'GET'): Promise<T> {
         const q = new URLSearchParams();
         for (const [k, v] of Object.entries(query)) {
             for (const x of Array.isArray(v) ? v : [v]) if (x !== undefined && x !== null && x !== '') q.append(k, String(x));
@@ -136,6 +138,7 @@ export function createTinbarApi(opts: ApiOptions = {}) {
         let res: Response;
         try {
             res = await doFetch(url, {
+                method,
                 credentials: 'omit',
                 headers: opts.key ? { authorization: `Bearer ${opts.key}` } : {},
             });
@@ -152,6 +155,8 @@ export function createTinbarApi(opts: ApiOptions = {}) {
         /** With a key: which app the key belongs to. */
         app: () => get<{ app: { id: number; slug: string; name: string; origin: string; status: string; verified: boolean } }>('/app').then((r) => r.app),
         nft: {
+            /** Re-read an NFT from the network now (after your own transfer): 10 a minute. */
+            refresh: (address: string) => get<{ queued: boolean }>(`/nfts${seg(address)}/refresh`, {}, 'POST'),
             item: (address: string) => get<{ nft: Nft }>(`/nfts${seg(address)}`).then((r) => r.nft),
             history: (address: string, o: PageOptions = {}) =>
                 get<{ transfers: Transfer[]; cursor: string | null }>(`/nfts${seg(address)}/history`, { ...o }),

@@ -127,6 +127,19 @@ one contract cost the network almost nothing. toncenter is only tin.bar's suppli
 When tin.bar is overloaded (`429`, `503`), tin.js waits 1, 2, 4, 8 s and asks again, up to 30 s; then
 `WalletError` (`rate_limited`, `unavailable`, `network`).
 
+Watch an account without polling (inside tin.bar): `fn` gets the state right away and on every change —
+a new transaction, or the account is gone (e.g. an NFT was burned):
+
+```ts
+const stop = await s.ton.watch('EQ…', (acc) => {
+    if (acc.status === 'nonexist') console.log('burned');
+});
+stop(); // at most 10 accounts at once
+```
+
+tin.bar checks watched accounts every 3 s and pushes the change through its own connection. In `npm run dev`
+the fake tin.bar asks every 5 s instead.
+
 Identical requests sent at once are merged; an answer lives 3 s. Account `status: 'nonexist'` — no account
 (for example, a burned NFT). The stack is in the toncenter v3 format; arguments are `num` (number, bigint,
 decimal or `0x` string), `cell` or `slice` (BOC base64).
@@ -188,7 +201,8 @@ const { items, cursor } = await s.nft.mine({ limit: 20 });   // NFT of the signe
 await s.nft.ofWallet('UQ…', { collection: 'EQ…', cursor });  // any wallet, optionally by collection
 await s.nft.collection('EQ…');      // name, picture, owners, market: listed, floor, volume
 await s.nft.items('EQ…', { traits: ['Color:Blue'] });         // collection items by traits
-await s.nft.item('EQ…');            // one NFT: metadata, owner, attributes, sale price
+await s.nft.item('EQ…');            // one NFT: metadata, owner, attributes, sale price, content URL
+await s.nft.refresh('EQ…');         // re-read it from the network now (after your own transfer)
 await s.nft.history('EQ…');         // transfers, newest first
 
 // server — with the secret key: higher limit
