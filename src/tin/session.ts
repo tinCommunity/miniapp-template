@@ -52,8 +52,8 @@ export interface Session {
     /** NFT data: `s.nft.mine()`, `item`, `ofWallet`, `collection`, `items`, `history`. */
     readonly nft: NftData;
     /**
-     * TON network: `s.ton.account(address)`, `s.ton.runGetMethod(address, method, args)`. tin.js picks
-     * toncenter or tin.bar and retries under load; errors — `WalletError` (`rate_limited`, `network`, …).
+     * TON network: `s.ton.account(address)`, `s.ton.runGetMethod(address, method, args)` — from the
+     * tin.bar warehouse; tin.js retries under load; errors — `WalletError` (`rate_limited`, `network`, …).
      */
     readonly ton: TinApi['ton'];
 }

@@ -169,18 +169,12 @@
     return api('/wallets' + seg(address) + '/nfts', q);
   }
 
-  // --- TON: счёт и get-методы. Балансировщик двух источников: toncenter напрямую (у каждого
-  // пользователя свой лимит, ~1 запрос в секунду на IP) и tin.bar (/api/v1/ton, общий кэш).
-  // toncenter свободен — запрос к нему; занят или ответил 429 / сбоем — тот же запрос через
-  // tin.bar; tin.bar перегружен — пауза (1, 2, 4, 8 с) и снова, до 30 с. Одинаковые запросы в
-  // полёте склеиваются, ответ живёт 3 с. Напрямую — только у боевого tin.bar (основная сеть).
-  var DIRECT = host === 'https://tin.bar' ? 'https://toncenter.com/api/v3' : null;
-  var DIRECT_GAP_MS = 1100;
-  var DIRECT_REST_MS = 3000;
+  // --- TON: счёт и get-методы — склад tin.bar (/api/v1/ton: свои состояния и свой TVM, общий кэш).
+  // tin.bar перегружен (429, 503) или недоступен — пауза 1, 2, 4, 8 с и снова, всего до 30 с.
+  // Одинаковые запросы в полёте склеиваются, ответ живёт 3 с.
   var TON_DEADLINE_MS = 30000;
   var TON_CACHE_MS = 3000;
   var RETRY = { rate_limited: 1, network: 1, unavailable: 1, internal: 1 };
-  var directFreeAt = 0;
   var tonInflight = {};
   var tonCache = {};
 
@@ -190,38 +184,13 @@
     });
   }
 
-  function direct(path, body) {
-    var init = body
-      ? {
-          method: 'POST',
-          credentials: 'omit',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        }
-      : { credentials: 'omit' };
-    return fetch(DIRECT + path, init).then(function (res) {
-      if (!res.ok) throw { status: res.status };
-      return res.json();
-    });
-  }
-
-  function tonCall(key, viaDirect, viaTinbar) {
+  function tonCall(key, load) {
     var hit = tonCache[key];
     if (hit && Date.now() - hit.at < TON_CACHE_MS) return Promise.resolve(hit.v);
     if (tonInflight[key]) return tonInflight[key];
     var started = Date.now();
     function attempt(wait) {
-      var run;
-      if (DIRECT && Date.now() >= directFreeAt) {
-        directFreeAt = Date.now() + DIRECT_GAP_MS;
-        run = viaDirect().catch(function (e) {
-          if (e && e.status === 429) directFreeAt = Date.now() + DIRECT_REST_MS;
-          return viaTinbar();
-        });
-      } else {
-        run = viaTinbar();
-      }
-      return run.catch(function (e) {
+      return load().catch(function (e) {
         if (!e || !RETRY[e.code] || Date.now() - started + wait > TON_DEADLINE_MS) throw e;
         return delay(wait).then(function () {
           return attempt(Math.min(wait * 2, 8000));
@@ -258,30 +227,11 @@
 
   function account(address) {
     var a = String(address);
-    return tonCall(
-      'a|' + a,
-      function () {
-        return direct('/accountStates?include_boc=false&address=' + encodeURIComponent(a)).then(
-          function (r) {
-            var x = r && r.accounts && r.accounts[0];
-            if (!x) throw { status: 404 }; // счёта нет — ответ с raw даст tin.bar
-            return {
-              raw: String(x.address).toLowerCase(),
-              balance: x.balance || '0',
-              status: x.status || 'nonexist',
-              lastTxLt: x.last_transaction_lt || null,
-              lastTxHash: x.last_transaction_hash || null,
-              codeHash: x.code_hash || null,
-            };
-          },
-        );
-      },
-      function () {
-        return api('/ton/accounts' + seg(a)).then(function (r) {
-          return r.account;
-        });
-      },
-    );
+    return tonCall('a|' + a, function () {
+      return api('/ton/accounts' + seg(a)).then(function (r) {
+        return r.account;
+      });
+    });
   }
 
   function runGetMethod(address, method, args) {
@@ -293,25 +243,12 @@
     } catch (e) {
       return Promise.reject(e);
     }
-    return tonCall(
-      'g|' + a + '|' + m + '|' + JSON.stringify(stack),
-      function () {
-        return direct('/runGetMethod', { address: a, method: m, stack: stack }).then(function (r) {
-          return {
-            exitCode: r.exit_code,
-            gasUsed: r.gas_used == null ? null : r.gas_used,
-            stack: r.stack || [],
-          };
-        });
-      },
-      function () {
-        return api('/ton/accounts' + seg(a) + '/methods' + seg(m), {
-          arg: stack.map(function (x) {
-            return x.type + ':' + x.value;
-          }),
-        });
-      },
-    );
+    var q = stack.map(function (x) {
+      return x.type + ':' + x.value;
+    });
+    return tonCall('g|' + a + '|' + m + '|' + q.join(','), function () {
+      return api('/ton/accounts' + seg(a) + '/methods' + seg(m), { arg: q });
+    });
   }
 
   window.Tin = {
@@ -396,8 +333,8 @@
       },
     },
     /**
-     * Сеть TON (работает и вне tin.bar): счёт и get-методы. Сам выбирает toncenter или tin.bar и
-     * повторяет при перегрузке — приложению не нужны ключи и свои повторы.
+     * Сеть TON: счёт и get-методы со склада tin.bar (свои состояния и TVM); при перегрузке сам
+     * повторяет — приложению не нужны ключи и свои повторы.
      */
     ton: {
       /** `{ raw, balance, status: active | uninit | frozen | nonexist, lastTxLt, lastTxHash, codeHash }`. */

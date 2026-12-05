@@ -73,7 +73,7 @@ export interface TinAccount {
     codeHash: string | null;
 }
 
-/** Get-method stack item, as in toncenter v3: `{ type: 'num', value: '0x…' }`, `cell`/`slice` — BOC base64. */
+/** Get-method stack item, as in toncenter v3: `{ type: 'num', value: '0x…' }`, `cell` (cells and slices) — BOC base64. */
 export interface TinStackItem {
     type: string;
     value?: unknown;
@@ -108,8 +108,8 @@ export interface TinApi {
      * its own typed client instead (`src/tin/api.ts`, `s.nft`): it also works if tin.js did not load.
      */
     /**
-     * TON network: account and get-methods. tin.js balances the requests itself: toncenter directly
-     * (your user's own limit), tin.bar when toncenter is busy, retries when both are — no keys needed.
+     * TON network: account and get-methods from the tin.bar warehouse (its own states and TVM);
+     * retries by itself when tin.bar is overloaded — no keys needed.
      */
     ton: {
         account(address: string): Promise<TinAccount>;

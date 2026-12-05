@@ -120,14 +120,12 @@ const r = await s.ton.runGetMethod('EQ…', 'get_denomination', [{ type: 'num', 
 if (r.exitCode === 0) console.log(r.stack); // [{ type: 'num', value: '0x…' }, { type: 'cell', value: '<base64>' }]
 ```
 
-No keys needed: tin.js balances the requests itself.
+No keys needed. The answers come from the tin.bar **warehouse**: tin.bar keeps contract states itself and runs
+get-methods on its own TVM (the same answers as the network — checked on real contracts), so thousands of users of
+one contract cost the network almost nothing. toncenter is only tin.bar's supplier of raw data.
 
-1. toncenter **directly** from the user's browser — every user has their own limit (~1 request a second per IP).
-2. toncenter busy (the previous request was less than a second ago) or answered "too many" — the same request
-   goes **through tin.bar**: a shared cache (5–10 s; one network request for all users of a contract), its own
-   toncenter key and queue.
-3. tin.bar overloaded too — pauses of 1, 2, 4, 8 s and again, up to 30 s; then `WalletError` (`rate_limited`,
-   `unavailable`, `network`).
+When tin.bar is overloaded (`429`, `503`), tin.js waits 1, 2, 4, 8 s and asks again, up to 30 s; then
+`WalletError` (`rate_limited`, `unavailable`, `network`).
 
 Identical requests sent at once are merged; an answer lives 3 s. Account `status: 'nonexist'` — no account
 (for example, a burned NFT). The stack is in the toncenter v3 format; arguments are `num` (number, bigint,
