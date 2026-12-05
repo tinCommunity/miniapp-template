@@ -60,6 +60,8 @@ export function devTin(real: TinApi | undefined): TinApi {
             },
         },
         nft: real?.nft ?? ({} as TinApi['nft']),
+        // real network data: tin.js balancer (toncenter / tin.bar)
+        ton: real?.ton ?? ({} as TinApi['ton']),
         on(event, fn) {
             const set = listeners.get(event) ?? new Set();
             listeners.set(event, set.add(fn));

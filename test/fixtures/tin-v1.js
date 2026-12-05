@@ -121,7 +121,12 @@
 
   // --- данные сети: открытое API tin.bar (/api/v1), прямой fetch — работает и вне tin.bar ---
   var API = host + '/api/v1';
-  var HTTP_CODES = { 400: 'bad_params', 404: 'not_found', 429: 'rate_limited' };
+  var HTTP_CODES = {
+    400: 'bad_params',
+    404: 'not_found',
+    429: 'rate_limited',
+    503: 'unavailable',
+  };
 
   function api(path, query) {
     var q = [];
@@ -162,6 +167,151 @@
     var q = page(o);
     q.collection = o && o.collection;
     return api('/wallets' + seg(address) + '/nfts', q);
+  }
+
+  // --- TON: счёт и get-методы. Балансировщик двух источников: toncenter напрямую (у каждого
+  // пользователя свой лимит, ~1 запрос в секунду на IP) и tin.bar (/api/v1/ton, общий кэш).
+  // toncenter свободен — запрос к нему; занят или ответил 429 / сбоем — тот же запрос через
+  // tin.bar; tin.bar перегружен — пауза (1, 2, 4, 8 с) и снова, до 30 с. Одинаковые запросы в
+  // полёте склеиваются, ответ живёт 3 с. Напрямую — только у боевого tin.bar (основная сеть).
+  var DIRECT = host === 'https://tin.bar' ? 'https://toncenter.com/api/v3' : null;
+  var DIRECT_GAP_MS = 1100;
+  var DIRECT_REST_MS = 3000;
+  var TON_DEADLINE_MS = 30000;
+  var TON_CACHE_MS = 3000;
+  var RETRY = { rate_limited: 1, network: 1, unavailable: 1, internal: 1 };
+  var directFreeAt = 0;
+  var tonInflight = {};
+  var tonCache = {};
+
+  function delay(ms) {
+    return new Promise(function (r) {
+      setTimeout(r, ms);
+    });
+  }
+
+  function direct(path, body) {
+    var init = body
+      ? {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }
+      : { credentials: 'omit' };
+    return fetch(DIRECT + path, init).then(function (res) {
+      if (!res.ok) throw { status: res.status };
+      return res.json();
+    });
+  }
+
+  function tonCall(key, viaDirect, viaTinbar) {
+    var hit = tonCache[key];
+    if (hit && Date.now() - hit.at < TON_CACHE_MS) return Promise.resolve(hit.v);
+    if (tonInflight[key]) return tonInflight[key];
+    var started = Date.now();
+    function attempt(wait) {
+      var run;
+      if (DIRECT && Date.now() >= directFreeAt) {
+        directFreeAt = Date.now() + DIRECT_GAP_MS;
+        run = viaDirect().catch(function (e) {
+          if (e && e.status === 429) directFreeAt = Date.now() + DIRECT_REST_MS;
+          return viaTinbar();
+        });
+      } else {
+        run = viaTinbar();
+      }
+      return run.catch(function (e) {
+        if (!e || !RETRY[e.code] || Date.now() - started + wait > TON_DEADLINE_MS) throw e;
+        return delay(wait).then(function () {
+          return attempt(Math.min(wait * 2, 8000));
+        });
+      });
+    }
+    var p = attempt(1000).then(
+      function (v) {
+        delete tonInflight[key];
+        tonCache[key] = { at: Date.now(), v: v };
+        return v;
+      },
+      function (e) {
+        delete tonInflight[key];
+        throw e;
+      },
+    );
+    tonInflight[key] = p;
+    return p;
+  }
+
+  /** Аргумент get-метода: `{ type: 'num', value: 31 | '31' | '0x1f' | 31n }`, `cell`, `slice`. */
+  function stackArg(a) {
+    if (!a || (a.type !== 'num' && a.type !== 'cell' && a.type !== 'slice')) {
+      throw TinError('bad_params', 'args: { type: num | cell | slice, value }');
+    }
+    var v = String(a.value);
+    if (a.type === 'num' && !/^-?0x/i.test(v)) {
+      var n = BigInt(v);
+      v = (n < 0 ? '-0x' : '0x') + (n < 0 ? -n : n).toString(16);
+    }
+    return { type: a.type, value: v };
+  }
+
+  function account(address) {
+    var a = String(address);
+    return tonCall(
+      'a|' + a,
+      function () {
+        return direct('/accountStates?include_boc=false&address=' + encodeURIComponent(a)).then(
+          function (r) {
+            var x = r && r.accounts && r.accounts[0];
+            if (!x) throw { status: 404 }; // счёта нет — ответ с raw даст tin.bar
+            return {
+              raw: String(x.address).toLowerCase(),
+              balance: x.balance || '0',
+              status: x.status || 'nonexist',
+              lastTxLt: x.last_transaction_lt || null,
+              lastTxHash: x.last_transaction_hash || null,
+              codeHash: x.code_hash || null,
+            };
+          },
+        );
+      },
+      function () {
+        return api('/ton/accounts' + seg(a)).then(function (r) {
+          return r.account;
+        });
+      },
+    );
+  }
+
+  function runGetMethod(address, method, args) {
+    var a = String(address);
+    var m = String(method);
+    var stack;
+    try {
+      stack = (args || []).map(stackArg);
+    } catch (e) {
+      return Promise.reject(e);
+    }
+    return tonCall(
+      'g|' + a + '|' + m + '|' + JSON.stringify(stack),
+      function () {
+        return direct('/runGetMethod', { address: a, method: m, stack: stack }).then(function (r) {
+          return {
+            exitCode: r.exit_code,
+            gasUsed: r.gas_used == null ? null : r.gas_used,
+            stack: r.stack || [],
+          };
+        });
+      },
+      function () {
+        return api('/ton/accounts' + seg(a) + '/methods' + seg(m), {
+          arg: stack.map(function (x) {
+            return x.type + ':' + x.value;
+          }),
+        });
+      },
+    );
   }
 
   window.Tin = {
@@ -244,6 +394,16 @@
         q.trait = o && o.traits;
         return api('/collections' + seg(collection) + '/nfts', q);
       },
+    },
+    /**
+     * Сеть TON (работает и вне tin.bar): счёт и get-методы. Сам выбирает toncenter или tin.bar и
+     * повторяет при перегрузке — приложению не нужны ключи и свои повторы.
+     */
+    ton: {
+      /** `{ raw, balance, status: active | uninit | frozen | nonexist, lastTxLt, lastTxHash, codeHash }`. */
+      account: account,
+      /** `{ exitCode, gasUsed, stack }` — стек как у toncenter v3 (`{ type: 'num', value: '0x…' }`). */
+      runGetMethod: runGetMethod,
     },
     /** Событие tin.bar: walletChanged, themeChanged, visibilityChanged. Ответ — отписка. */
     on: function (event, fn) {

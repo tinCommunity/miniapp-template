@@ -16,6 +16,7 @@ export type TinErrorCode =
     | 'timeout'
     | 'not_found'
     | 'network'
+    | 'unavailable'
     | 'internal';
 
 export interface TinError extends Error {
@@ -60,6 +61,33 @@ export interface TinTx {
 
 export type TinEvent = 'walletChanged' | 'themeChanged' | 'visibilityChanged';
 
+/** TON account. `nonexist` — no account (for example, a burned NFT). */
+export interface TinAccount {
+    /** `0:hex`, lowercase. */
+    raw: string;
+    /** Nanotons, integer as a string. */
+    balance: string;
+    status: 'active' | 'uninit' | 'frozen' | 'nonexist';
+    lastTxLt: string | null;
+    lastTxHash: string | null;
+    codeHash: string | null;
+}
+
+/** Get-method stack item, as in toncenter v3: `{ type: 'num', value: '0x…' }`, `cell`/`slice` — BOC base64. */
+export interface TinStackItem {
+    type: string;
+    value?: unknown;
+}
+
+export interface TinGetMethodResult {
+    /** 0 — success; otherwise the TVM exit code (11 — no such method). */
+    exitCode: number;
+    gasUsed: number | null;
+    stack: TinStackItem[];
+}
+
+export type TinStackArg = { type: 'num' | 'cell' | 'slice'; value: string | number | bigint };
+
 export interface TinApi {
     readonly version: 1;
     /** The page is inside a frame (maybe tin.bar; known for sure after `ready()`). */
@@ -79,6 +107,14 @@ export interface TinApi {
      * NFT data from the tin.bar open API (read-only, works outside tin.bar too). This template uses
      * its own typed client instead (`src/tin/api.ts`, `s.nft`): it also works if tin.js did not load.
      */
+    /**
+     * TON network: account and get-methods. tin.js balances the requests itself: toncenter directly
+     * (your user's own limit), tin.bar when toncenter is busy, retries when both are — no keys needed.
+     */
+    ton: {
+        account(address: string): Promise<TinAccount>;
+        runGetMethod(address: string, method: string, args?: TinStackArg[]): Promise<TinGetMethodResult>;
+    };
     nft: {
         item(address: string): Promise<Nft>;
         history(address: string, page?: PageOptions): Promise<{ transfers: Transfer[]; cursor: string | null }>;

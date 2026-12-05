@@ -51,6 +51,11 @@ export interface Session {
     onChange(fn: (s: Session) => void): () => void;
     /** NFT data: `s.nft.mine()`, `item`, `ofWallet`, `collection`, `items`, `history`. */
     readonly nft: NftData;
+    /**
+     * TON network: `s.ton.account(address)`, `s.ton.runGetMethod(address, method, args)`. tin.js picks
+     * toncenter or tin.bar and retries under load; errors — `WalletError` (`rate_limited`, `network`, …).
+     */
+    readonly ton: TinApi['ton'];
 }
 
 export interface SessionOptions {
@@ -155,6 +160,10 @@ export function tinbarSession(tin: TinApi, context: TinContext): Session {
             return () => void fns.delete(fn);
         },
         nft: null as unknown as NftData, // set by startSession
+        ton: {
+            account: (address) => wrap(tin.ton.account(address)),
+            runGetMethod: (address, method, args) => wrap(tin.ton.runGetMethod(address, method, args)),
+        },
     };
     const setWallet = (w: string | null) => {
         if (s.wallet === w) return;

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TinApi, TinContext } from '../src/tin/tin';
-import { checkTx, startSession, WalletError } from '../src/tin/session';
+import { checkTx, startSession, tinbarSession, WalletError } from '../src/tin/session';
 
 const TIN_JS = readFileSync(new URL('./fixtures/tin-v1.js', import.meta.url), 'utf8');
 const HOST = 'https://tin.bar';
@@ -175,6 +175,25 @@ describe('checkTx (same limits as tin.bar)', () => {
         expect(() => checkTx({ validUntil: 100, messages: [m] }, 200)).toThrow(/validUntil/);
         expect(checkTx({ messages: [m] }, 1000).validUntil).toBe(1300);
         expect(checkTx({ validUntil: 1100, messages: [m] }, 1000).validUntil).toBe(1100);
+    });
+});
+
+describe('s.ton — TON network through tin.js', () => {
+    it('passes calls to Tin.ton; its errors become WalletError codes', async () => {
+        const result = { exitCode: 0, gasUsed: 5, stack: [{ type: 'num', value: '0x1' }] };
+        const runGetMethod = vi.fn(async () => result);
+        const busy = Object.assign(new Error('busy'), { name: 'TinError', code: 'rate_limited' });
+        const tin = {
+            on: () => () => {},
+            ton: { runGetMethod, account: vi.fn(async () => Promise.reject(busy)) },
+        } as unknown as TinApi;
+        const s = tinbarSession(tin, context());
+        const args = [{ type: 'num' as const, value: 255 }];
+        expect(await s.ton.runGetMethod('EQx', 'get_denomination', args)).toBe(result);
+        expect(runGetMethod).toHaveBeenCalledWith('EQx', 'get_denomination', args);
+        const err = await s.ton.account('EQx').catch((e) => e);
+        expect(err).toBeInstanceOf(WalletError);
+        expect(err.code).toBe('rate_limited');
     });
 });
 

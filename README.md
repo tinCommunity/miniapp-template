@@ -32,7 +32,7 @@ tin.bar opens published https sites only, so `npm run dev` replaces it with a fa
 
 - the wallet is `VITE_DEV_WALLET` from `.env.local` (empty — a guest; "Sign in" asks for an address);
 - a transfer is **not sent**: it is shown in a confirm window and in the console;
-- NFT data is real (tin.bar open API); `initData` is null (only tin.bar signs it).
+- NFT data and TON (`s.ton`) are real; `initData` is null (only tin.bar signs it).
 
 Check the real flow (tin.bar window, wallet, `initData`) on the deployed page inside tin.bar.
 
@@ -89,6 +89,7 @@ await s.openLink('https://example.org');             // tin.bar asks "Leave to �
 await s.close();                                     // closes the mini app (tin.bar only)
 s.onChange(render);                                  // wallet or theme changed
 await s.nft.mine();                                  // NFT of the signed-in wallet (see NFT data)
+await s.ton.runGetMethod('EQ…', 'get_method');       // contract data (see TON network)
 ```
 
 Errors are `WalletError` with a `code`: `user_rejected`, `not_signed_in`, `wallet_mismatch` (another wallet is
@@ -110,6 +111,27 @@ connected than the one signed in on tin.bar), `busy` (another transfer is waitin
   `s.openLink()` for external links.
 - **tin.js** must be loaded as a classic `<script>` from `https://tin.bar/tin/v1.js` — it trusts only the host it was
   loaded from. Do not bundle or self-host it.
+
+## TON network: accounts and get-methods
+
+```ts
+const acc = await s.ton.account('EQ…');     // { raw, balance (nanotons), status, lastTxLt, … }
+const r = await s.ton.runGetMethod('EQ…', 'get_denomination', [{ type: 'num', value: 255 }]);
+if (r.exitCode === 0) console.log(r.stack); // [{ type: 'num', value: '0x…' }, { type: 'cell', value: '<base64>' }]
+```
+
+No keys needed: tin.js balances the requests itself.
+
+1. toncenter **directly** from the user's browser — every user has their own limit (~1 request a second per IP).
+2. toncenter busy (the previous request was less than a second ago) or answered "too many" — the same request
+   goes **through tin.bar**: a shared cache (5–10 s; one network request for all users of a contract), its own
+   toncenter key and queue.
+3. tin.bar overloaded too — pauses of 1, 2, 4, 8 s and again, up to 30 s; then `WalletError` (`rate_limited`,
+   `unavailable`, `network`).
+
+Identical requests sent at once are merged; an answer lives 3 s. Account `status: 'nonexist'` — no account
+(for example, a burned NFT). The stack is in the toncenter v3 format; arguments are `num` (number, bigint,
+decimal or `0x` string), `cell` or `slice` (BOC base64).
 
 ## Your server: who is the user
 
