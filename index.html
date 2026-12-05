@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <title>tin.bar mini app</title>
+        <link rel="icon" href="./icon.png" />
+        <!-- tin.bar takes this icon when the app is added (if no icon is set by hand) -->
+        <link rel="apple-touch-icon" href="./icon.png" />
+        <!-- tin.js must be a classic script from tin.bar: it trusts only the host it was loaded from.
+             Do not bundle or self-host it. If it fails to load, the app works as a normal site. -->
+        <script src="https://tin.bar/tin/v1.js"></script>
+    </head>
+    <body>
+        <main id="app"></main>
+        <script type="module" src="/src/main.ts"></script>
+    </body>
+</html>

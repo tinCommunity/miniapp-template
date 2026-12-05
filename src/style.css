@@ -1,0 +1,48 @@
+:root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #15171a;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #0098ea;
+    --accent-text: #ffffff;
+    --ok: #137a3f;
+    --warn: #8a5a00;
+    --err: #a61b1b;
+    color-scheme: light;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--text);
+}
+/* the theme comes from tin.bar (or the system outside tin.bar): <html data-theme="dark"> */
+:root[data-theme='dark'] {
+    --bg: #101215;
+    --card: #1a1d22;
+    --text: #eef0f3;
+    --muted: #9aa3ae;
+    --line: #2a2f36;
+    --ok: #6fdc9b;
+    --warn: #f2c66b;
+    --err: #ff9a9a;
+    color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+h2 { font-size: 16px; margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+.badge { display: inline-block; margin-top: 10px; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+.link { display: inline-block; margin: 10px 0 0 10px; color: var(--accent); font-weight: 600; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { padding: 10px 14px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-text); font-size: 15px; font-weight: 600; cursor: pointer; }
+.btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.status:empty { display: none; }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.err { color: var(--err); }
+pre { margin: 0; width: 100%; overflow: auto; padding: 10px; border-radius: 10px; background: var(--bg); }

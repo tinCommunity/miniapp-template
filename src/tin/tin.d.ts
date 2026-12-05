@@ -1,0 +1,75 @@
+// Types of tin.js v1 (https://tin.bar/tin/v1.js), loaded by a <script> tag in index.html.
+// Copied from the tin.bar repository (apps/web/public/tin/v1.d.ts); keep in sync when tin.js changes.
+
+export type TinErrorCode =
+    | 'unsupported'
+    | 'bad_params'
+    | 'user_rejected'
+    | 'not_signed_in'
+    | 'wallet_mismatch'
+    | 'busy'
+    | 'rate_limited'
+    | 'too_large'
+    | 'not_in_tinbar'
+    | 'timeout'
+    | 'internal';
+
+export interface TinError extends Error {
+    name: 'TinError';
+    code: TinErrorCode;
+}
+
+export interface TinContext {
+    v: number;
+    app: { slug: string; name: string };
+    /** Signed in on tin.bar: wallet address `UQ…`; null — guest. */
+    user: { wallet: string } | null;
+    lang: string;
+    theme: { scheme: 'light' | 'dark' };
+    /** Opened from a collection page (`EQ…`). */
+    from: { collection: string } | null;
+    platform: 'mobile' | 'desktop';
+}
+
+export interface TinTxMessage {
+    /** Recipient address (bounce flag is taken from the address form, as in TON Connect). */
+    address: string;
+    /** Nanotons, integer as a string. */
+    amount: string;
+    /** BOC, base64. */
+    payload?: string;
+    stateInit?: string;
+}
+
+export interface TinTx {
+    /** Unix seconds; at most 5 minutes ahead (default: now + 5 minutes). */
+    validUntil?: number;
+    /** 1 to 4 messages. */
+    messages: TinTxMessage[];
+}
+
+export type TinEvent = 'walletChanged' | 'themeChanged' | 'visibilityChanged';
+
+export interface TinApi {
+    readonly version: 1;
+    /** The page is inside a frame (maybe tin.bar; known for sure after `ready()`). */
+    readonly inTinBar: boolean;
+    readonly context: TinContext | null;
+    /** Hides the tin.bar loader. true — inside tin.bar, false — opened on its own. */
+    ready(): Promise<boolean>;
+    getContext(): Promise<TinContext>;
+    close(): Promise<true>;
+    openLink(url: string): Promise<true>;
+    wallet: {
+        connect(): Promise<{ wallet: string }>;
+        sendTransaction(tx: TinTx): Promise<{ boc: string }>;
+    };
+    on(event: TinEvent, fn: (data: unknown) => void): () => void;
+}
+
+declare global {
+    interface Window {
+        /** Missing if https://tin.bar/tin/v1.js failed to load. */
+        Tin?: TinApi;
+    }
+}

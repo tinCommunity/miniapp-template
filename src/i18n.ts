@@ -1,0 +1,58 @@
+// All UI texts. Add a language: a new key with the same fields; `pickLang` chooses it by prefix.
+const en = {
+    title: 'tin.bar mini app',
+    subtitle: 'A template: sign-in and transfers through tin.bar, TON Connect when the page is opened on its own.',
+    modeTinbar: 'Inside tin.bar',
+    modeStandalone: 'Opened on its own (TON Connect)',
+    openInTinbar: 'Open in tin.bar',
+    wallet: 'Wallet',
+    guest: 'Not signed in',
+    signIn: 'Sign in with a wallet',
+    signOut: 'Disconnect',
+    wrongNetwork: (n: string) => `The wallet is on another network. This app works on ${n}.`,
+    sendTitle: 'Test transfer',
+    sendHint: (ton: string) => `Sends ${ton} TON to your own wallet with a comment. Only the network fee is spent.`,
+    send: (ton: string) => `Send ${ton} TON to myself`,
+    comment: 'Hello from a tin.bar mini app',
+    confirm: 'Confirm in the window and in your wallet…',
+    sent: 'Sent. It shows up in the wallet history in a few seconds.',
+    history: 'History',
+    rejected: 'Cancelled.',
+    busy: 'Another transfer is waiting for confirmation.',
+    mismatch: 'Another wallet is connected than the one you signed in with on tin.bar.',
+    error: 'Error:',
+    context: 'tin.bar context',
+    openLink: 'Open ton.org',
+    close: 'Close the app',
+};
+const ru: typeof en = {
+    title: 'Мини-приложение tin.bar',
+    subtitle: 'Шаблон: вход и переводы через tin.bar, TON Connect — если страницу открыли саму по себе.',
+    modeTinbar: 'Внутри tin.bar',
+    modeStandalone: 'Открыто само по себе (TON Connect)',
+    openInTinbar: 'Открыть в tin.bar',
+    wallet: 'Кошелёк',
+    guest: 'Вход не выполнен',
+    signIn: 'Войти кошельком',
+    signOut: 'Отключить',
+    wrongNetwork: (n: string) => `Кошелёк в другой сети. Приложение работает в ${n}.`,
+    sendTitle: 'Пробный перевод',
+    sendHint: (ton: string) => `Отправит ${ton} TON на ваш же кошелёк с комментарием. Тратится только комиссия сети.`,
+    send: (ton: string) => `Отправить себе ${ton} TON`,
+    comment: 'Привет из мини-приложения tin.bar',
+    confirm: 'Подтвердите в окне и в кошельке…',
+    sent: 'Отправлено. Через несколько секунд перевод появится в истории кошелька.',
+    history: 'История',
+    rejected: 'Отменено.',
+    busy: 'Предыдущий перевод ещё ждёт подтверждения.',
+    mismatch: 'Подключён другой кошелёк, не тот, которым вы вошли на tin.bar.',
+    error: 'Ошибка:',
+    context: 'Контекст tin.bar',
+    openLink: 'Открыть ton.org',
+    close: 'Закрыть приложение',
+};
+
+export type Texts = typeof en;
+const LANGS: Record<string, Texts> = { en, ru };
+
+export const pickLang = (lang: string): Texts => LANGS[lang.toLowerCase().slice(0, 2)] ?? en;
