@@ -48,6 +48,7 @@ src/main.ts ── startSession()  ──  inside tin.bar?  ── yes → tin.j
 | --- | --- |
 | `src/tin/session.ts` | the adapter: `startSession()`, `Session`, `WalletError`, `checkTx()` |
 | `src/tin/tin.d.ts` | types of tin.js v1 |
+| `server/verifyInitData.ts` | checks `initData` on your server (Node 18+, no dependencies) |
 | `src/main.ts` | the demo page — replace with your app |
 | `src/i18n.ts` | all texts, RU/EN |
 | `src/config.ts` | build-time settings (`VITE_*`) |
@@ -64,6 +65,8 @@ s.mode            // 'tinbar' | 'standalone'
 s.wallet          // 'UQ…' or null
 s.lang, s.scheme  // from tin.bar, or the browser outside it
 s.context         // tin.bar context: app, platform, `from.collection` when opened from a collection
+s.initData        // signed string for your server (inside tin.bar, signed in), or null
+await s.getInitData();                               // a fresh one
 
 await s.connect();                                   // tin.bar sign-in window / TON Connect modal
 const { boc } = await s.sendTransaction({            // same format as TON Connect
@@ -86,8 +89,7 @@ connected than the one signed in on tin.bar), `busy` (another transfer is waitin
   (by default 5 minutes). The adapter checks the same limits in both modes. tin.bar shows the user the app name,
   domain, amounts and recipients before the wallet opens.
 - **The wallet address is for display only.** Do not trust `s.wallet` on your server: anyone can call your API with
-  any address. A signed `initData` (like Telegram's) is planned in tin.js; until then, a server must verify the user
-  itself (e.g. TON Connect `ton_proof`), or rely only on what the blockchain shows.
+  any address. Send `initData` instead and verify it (see [Your server](#your-server-who-is-the-user)).
 - **Frame**: the site must allow tin.bar to frame it — `Content-Security-Policy: frame-ancestors https://tin.bar`
   and no `X-Frame-Options: DENY/SAMEORIGIN`. GitHub Pages sends neither header, so it works as is. A
   `<meta>` CSP cannot set `frame-ancestors`: it must be an HTTP header.
@@ -95,6 +97,58 @@ connected than the one signed in on tin.bar), `busy` (another transfer is waitin
   `s.openLink()` for external links.
 - **tin.js** must be loaded as a classic `<script>` from `https://tin.bar/tin/v1.js` — it trusts only the host it was
   loaded from. Do not bundle or self-host it.
+
+## Your server: who is the user
+
+Inside tin.bar a signed-in user comes with `initData` — a string signed by tin.bar, like Telegram's
+`initData`. It is a JWT (`alg: EdDSA`, Ed25519, valid for 1 hour) with:
+
+| Field | Value |
+| --- | --- |
+| `aud` | `tinbar:app:<your app id>` — a string for another app does not pass |
+| `sub` | wallet, raw (`0:…`, lowercase) — use it as the user id |
+| `wallet` | the same wallet, `UQ…` |
+| `iss` | `https://tin.bar` |
+| `iat`, `exp` | issued, expires (unix seconds) |
+| `app`, `origin`, `net`, `jti` | app id and slug, its domain, TON network, unique id |
+
+The page sends it to your server, the server checks it and starts its own session:
+
+```ts
+// page
+const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ initData: await s.getInitData() }),
+});
+
+// server (Node 18+): server/verifyInitData.ts has no dependencies — copy it
+import { verifyInitData } from './server/verifyInitData';
+const user = await verifyInitData(body.initData, { appId: 17 }); // throws InitDataError if not valid
+// user.raw — the wallet; create your own session for it
+```
+
+Public keys: `https://tin.bar/api/miniapps/jwks` (cache them; `verifyInitData` does). Any JWT library
+with EdDSA works as well, e.g. `jose`: `jwtVerify(token, createRemoteJWKSet(url), { issuer:
+'https://tin.bar', audience: 'tinbar:app:17' })`.
+
+Outside tin.bar (`mode: 'standalone'`) there is no `initData`: the server has to check the wallet
+itself (TON Connect `ton_proof`).
+
+Your app id: tin.bar → **My apps** → **API keys**.
+
+## Secret key (server → tin.bar API)
+
+tin.bar → **My apps** → **API keys** → **Create a key**: `tin_sk_…`, shown once. Keep it on the
+server only (an environment variable), never in page code: a request with the key from a browser is
+refused (`403 key_in_browser`) — revoke such a key. A new key keeps the old ones working for a day.
+
+```bash
+curl -H "Authorization: Bearer $TINBAR_KEY" https://api.tin.bar/v1/app   # which app this key is
+```
+
+The open API (`/v1`) will grow: NFT of a wallet, collections, items — for servers with the key and
+for pages without it.
 
 ## Deploy to GitHub Pages
 

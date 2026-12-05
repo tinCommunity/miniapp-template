@@ -75,13 +75,14 @@ const tick = () => new Promise((r) => setTimeout(r, 10));
 
 describe('inside tin.bar (real tin.js)', () => {
     it('takes wallet, language and theme from tin.bar', async () => {
-        const { tin, calls } = fakeTinbar(context());
+        const { tin, calls } = fakeTinbar(context({ initData: 'jwt-1' }));
         const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
         expect(s.mode).toBe('tinbar');
         expect(s.wallet).toBe(USER);
         expect(s.lang).toBe('ru');
         expect(s.scheme).toBe('dark');
         expect(s.canDisconnect).toBe(false);
+        expect(s.initData).toBe('jwt-1');
         expect(calls.map((c) => c.method)).toEqual(['ready', 'getContext']);
     });
 
@@ -117,10 +118,14 @@ describe('inside tin.bar (real tin.js)', () => {
         expect(s.wallet).toBeNull();
         expect(await s.connect()).toBe(USER);
         expect(s.wallet).toBe(USER);
-        emit('walletChanged', { wallet: null });
+        emit('walletChanged', { wallet: USER, initData: 'jwt-2' });
+        await tick();
+        expect(s.initData).toBe('jwt-2');
+        emit('walletChanged', { wallet: null, initData: null });
         emit('themeChanged', { scheme: 'dark' });
         await tick();
         expect(s.wallet).toBeNull();
+        expect(s.initData).toBeNull();
         expect(s.scheme).toBe('dark');
         expect(changes).toHaveBeenCalledTimes(3);
     });
@@ -132,6 +137,17 @@ describe('inside tin.bar (real tin.js)', () => {
         const err = await s.sendTransaction({ messages: [{ address: USER, amount: '1' }] }).catch((e) => e);
         expect(err.code).toBe('wrong_network');
         expect(calls.some((c) => c.method === 'wallet.sendTransaction')).toBe(false);
+    });
+
+    it('getInitData asks tin.bar for a fresh string', async () => {
+        let n = 0;
+        const { tin } = fakeTinbar(context(), {
+            getContext: () => ({ result: context({ initData: `jwt-${++n}` }) }),
+        });
+        const s = await startSession({ network: 'mainnet', manifestUrl: 'x', tin });
+        expect(s.initData).toBe('jwt-1');
+        expect(await s.getInitData()).toBe('jwt-2');
+        expect(s.initData).toBe('jwt-2');
     });
 
     it('openLink and close go to tin.bar', async () => {
@@ -167,6 +183,8 @@ describe('opened on its own (TON Connect)', () => {
         expect(s.mode).toBe('standalone');
         expect(s.context).toBeNull();
         expect(s.wallet).toBeNull();
+        expect(s.initData).toBeNull();
+        expect(await s.getInitData()).toBeNull();
 
         const addr = await s.connect();
         expect(addr).toMatch(/^UQ/);

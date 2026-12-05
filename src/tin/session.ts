@@ -29,6 +29,14 @@ export interface Session {
     readonly scheme: Scheme;
     /** User-friendly address (`UQ…`) or null — not signed in. Show it; do not trust it on a server. */
     readonly wallet: string | null;
+    /**
+     * Inside tin.bar, signed in: a string signed by tin.bar for your server (JWT, 1 hour). Send it to
+     * your server and verify it there (`server/verifyInitData.ts`). null outside tin.bar: there the
+     * server must check the wallet itself (TON Connect `ton_proof`).
+     */
+    readonly initData: string | null;
+    /** A fresh `initData` (asks tin.bar again; the one in `initData` may be close to expiry). */
+    getInitData(): Promise<string | null>;
     /** The wallet is on another network than the app (`VITE_NETWORK`): transfers are refused. */
     readonly wrongNetwork: boolean;
     /** Only outside tin.bar: inside, the user signs out on tin.bar itself. */
@@ -129,6 +137,12 @@ export function tinbarSession(tin: TinApi, context: TinContext, network: Network
         lang: context.lang,
         scheme: context.theme?.scheme === 'dark' ? 'dark' : 'light',
         wallet: context.user?.wallet ?? null,
+        initData: context.initData ?? null,
+        async getInitData() {
+            const fresh = await wrap(tin.getContext());
+            s.initData = fresh.initData ?? null;
+            return s.initData;
+        },
         // tin.bar sends transfers to mainnet only
         wrongNetwork: network !== 'mainnet',
         canDisconnect: false,
@@ -157,7 +171,11 @@ export function tinbarSession(tin: TinApi, context: TinContext, network: Network
         s.wallet = w;
         ev.emit();
     };
-    tin.on('walletChanged', (d) => setWallet((d as { wallet?: string | null } | null)?.wallet ?? null));
+    tin.on('walletChanged', (d) => {
+        const data = d as { wallet?: string | null; initData?: string | null } | null;
+        s.initData = data?.initData ?? null;
+        setWallet(data?.wallet ?? null);
+    });
     tin.on('themeChanged', (d) => {
         const scheme = (d as { scheme?: string } | null)?.scheme;
         if ((scheme === 'light' || scheme === 'dark') && scheme !== s.scheme) {
@@ -185,6 +203,10 @@ async function standaloneSession(opts: SessionOptions): Promise<Session> {
         lang,
         scheme: dark.matches ? 'dark' : 'light',
         wallet: null,
+        initData: null,
+        async getInitData() {
+            return null;
+        },
         wrongNetwork: false,
         canDisconnect: true,
         connect() {

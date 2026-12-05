@@ -1,7 +1,8 @@
 /*!
  * tin.js v1 — мост мини-приложения с tin.bar. https://tin.bar/tin/v1.js
  * Подключение: <script src="https://tin.bar/tin/v1.js"></script> → window.Tin
- * Протокол: @tin/contracts/miniapps (версия 1); типы: https://tin.bar/tin/v1.d.ts
+ * Протокол: @tin/contracts/miniapps (версия 1); типы и пример:
+ * https://github.com/tinCommunity/miniapp-template (src/tin/tin.d.ts)
  * Вне tin.bar (сайт открыт сам по себе) методы отвечают ошибкой `not_in_tinbar`.
  */
 (function () {
@@ -47,8 +48,10 @@
     var m = e.data;
     if (!m || typeof m !== 'object') return;
     if (m.event) {
-      if (m.event === 'walletChanged' && context)
+      if (m.event === 'walletChanged' && context) {
         context.user = m.data && m.data.wallet ? { wallet: m.data.wallet } : null;
+        context.initData = (m.data && m.data.initData) || null;
+      }
       if (m.event === 'themeChanged' && context && m.data)
         context.theme = { scheme: m.data.scheme };
       (listeners[m.event] || []).slice().forEach(function (fn) {

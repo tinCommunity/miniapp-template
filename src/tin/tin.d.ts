@@ -29,6 +29,12 @@ export interface TinContext {
     /** Opened from a collection page (`EQ…`). */
     from: { collection: string } | null;
     platform: 'mobile' | 'desktop';
+    /**
+     * Signed string about the signed-in user for your server (JWT EdDSA, valid for 1 hour). Verify
+     * it on the server: `server/verifyInitData.ts`. null — guest or not received yet (a fresh one
+     * comes with `getContext()` and the `walletChanged` event).
+     */
+    initData?: string | null;
 }
 
 export interface TinTxMessage {
