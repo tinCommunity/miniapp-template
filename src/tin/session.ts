@@ -40,6 +40,12 @@ export interface Session {
     /** User-friendly address (`UQ…`) or null — a guest. Show it; do not trust it on a server. */
     readonly wallet: string | null;
     /**
+     * How many messages the signed-in wallet signs in one transfer: 4 for v4 wallets, up to 32 for W5
+     * (tin.bar learns it from the wallet; unknown — 4). More in one `sendTransaction` — `bad_params`;
+     * split the work into several transfers instead.
+     */
+    readonly maxMessages: number;
+    /**
      * Signed in: a string signed by tin.bar for your server (JWT, 1 hour). Send it to your server and
      * verify it there (`server/verifyInitData.ts`). null — a guest.
      */
@@ -77,14 +83,27 @@ export interface SessionOptions {
     fetch?: typeof fetch;
 }
 
-/** Limits of tin.bar (`checkBridgeTx`): checked here too, so a wrong transfer fails before any window. */
-export const TX_LIMITS = { messages: 4, validSec: 300 } as const;
+/**
+ * Limits of tin.bar (`checkBridgeTx`): checked here too, so a wrong transfer fails before any window.
+ * `messages` — the tin.bar ceiling; the wallet's own limit is `Session.maxMessages` (unknown — `defaultMessages`).
+ */
+export const TX_LIMITS = { messages: 32, defaultMessages: 4, validSec: 300 } as const;
 const NANO_RE = /^(0|[1-9]\d{0,29})$/;
 
-export function checkTx(tx: TinTx, nowSec = Math.floor(Date.now() / 1000)): Required<TinTx> {
+/** The wallet's limit from the context: a whole number within the tin.bar ceiling; unknown — 4. */
+export const maxMessagesOf = (user: { maxMessages?: number } | null | undefined): number => {
+    const n = user?.maxMessages;
+    return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? Math.min(n, TX_LIMITS.messages) : TX_LIMITS.defaultMessages;
+};
+
+export function checkTx(
+    tx: TinTx,
+    nowSec = Math.floor(Date.now() / 1000),
+    maxMessages: number = TX_LIMITS.defaultMessages,
+): Required<TinTx> {
     const list = tx?.messages;
-    if (!Array.isArray(list) || list.length < 1 || list.length > TX_LIMITS.messages) {
-        throw new WalletError('bad_params', `messages: 1 to ${TX_LIMITS.messages}`);
+    if (!Array.isArray(list) || list.length < 1 || list.length > maxMessages) {
+        throw new WalletError('bad_params', `messages: 1 to ${maxMessages} (this wallet's limit)`);
     }
     list.forEach((m, i) => {
         if (!m || typeof m.address !== 'string' || !m.address) throw new WalletError('bad_params', `messages[${i}].address`);
@@ -150,6 +169,7 @@ export function tinbarSession(tin: TinApi, context: TinContext): Session {
         lang: context.lang,
         scheme: context.theme?.scheme === 'dark' ? 'dark' : 'light',
         wallet: context.user?.wallet ?? null,
+        maxMessages: maxMessagesOf(context.user),
         initData: context.initData ?? null,
         async getInitData() {
             const fresh = await wrap(tin.getContext());
@@ -162,7 +182,7 @@ export function tinbarSession(tin: TinApi, context: TinContext): Session {
             setWallet(wallet);
             return wallet;
         },
-        sendTransaction: (tx) => wrap(tin.wallet.sendTransaction(checkTx(tx))),
+        sendTransaction: (tx) => wrap(tin.wallet.sendTransaction(checkTx(tx, undefined, s.maxMessages))),
         async openLink(url) {
             await wrap(tin.openLink(url));
         },
@@ -182,15 +202,19 @@ export function tinbarSession(tin: TinApi, context: TinContext): Session {
             jettons: (address, o) => wrap(tin.ton.jettons(address, o)),
         },
     };
-    const setWallet = (w: string | null) => {
-        if (s.wallet === w) return;
+    const setWallet = (w: string | null): boolean => {
+        if (s.wallet === w) return false;
         s.wallet = w;
         emit();
+        return true;
     };
     tin.on('walletChanged', (d) => {
-        const data = d as { wallet?: string | null; initData?: string | null } | null;
+        const data = d as { wallet?: string | null; initData?: string | null; maxMessages?: number } | null;
         s.initData = data?.initData ?? null;
-        setWallet(data?.wallet ?? null);
+        const max = maxMessagesOf(data?.wallet ? data : null);
+        const changed = max !== s.maxMessages;
+        s.maxMessages = max;
+        if (!setWallet(data?.wallet ?? null) && changed) emit(); // same wallet, its limit became known
     });
     tin.on('themeChanged', (d) => {
         const scheme = (d as { scheme?: string } | null)?.scheme;

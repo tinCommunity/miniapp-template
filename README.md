@@ -99,7 +99,7 @@ connected than the one signed in on tin.bar), `busy` (another transfer is waitin
 ### Rules of tin.bar
 
 - **Network**: tin.bar works on mainnet: the app's contracts must be on mainnet too.
-- **Transfers**: 1–4 messages, amounts in nanotons as integer strings, `validUntil` at most 5 minutes ahead
+- **Transfers**: 1 to `s.maxMessages` messages (what the signed-in wallet signs at once: 4 for v4 wallets, up to 32 for W5 — tin.bar learns it from the wallet; it can grow after the first transfer, `onChange` fires; more work — several transfers), amounts in nanotons as integer strings, `validUntil` at most 5 minutes ahead
   (by default 5 minutes). `Session` checks the same limits before any window. tin.bar shows the user the app
   name, domain, amounts and recipients before the wallet opens.
 - **The wallet address is for display only.** Do not trust `s.wallet` on your server: anyone can call your API with

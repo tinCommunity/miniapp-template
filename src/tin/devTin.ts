@@ -1,6 +1,7 @@
 // A fake tin.bar for `npm run dev` on your computer (tin.bar opens published https sites only).
 // main.ts imports it only when `import.meta.env.DEV` — it is not in the production build.
-//  - wallet: VITE_DEV_WALLET from .env.local (empty — a guest; "Sign in" asks for an address);
+//  - wallet: VITE_DEV_WALLET from .env.local (empty — a guest; "Sign in" asks for an address),
+//    how many messages it signs at once: VITE_DEV_MAX_MESSAGES (default 4, a W5 wallet — 32);
 //  - a transfer is not sent anywhere: it is shown in a confirm window and in the console;
 //  - NFT data is real (tin.bar open API).
 import type { TinApi, TinContext, TinEvent } from './tin';
@@ -19,7 +20,7 @@ export function devTin(real: TinApi | undefined): TinApi {
     const context = (): TinContext => ({
         v: 1,
         app: { slug: 'dev', name: 'Dev' },
-        user: wallet ? { wallet } : null,
+        user: wallet ? { wallet, maxMessages: Number(env.VITE_DEV_MAX_MESSAGES) || 4 } : null,
         lang: env.VITE_DEV_LANG || (navigator.language || 'en').slice(0, 2),
         theme: { scheme: dark.matches ? 'dark' : 'light' },
         from: null,

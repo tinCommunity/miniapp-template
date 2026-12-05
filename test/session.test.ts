@@ -116,16 +116,19 @@ describe('inside tin.bar (real tin.js)', () => {
         expect(s.wallet).toBeNull();
         expect(await s.connect()).toBe(USER);
         expect(s.wallet).toBe(USER);
-        emit('walletChanged', { wallet: USER, initData: 'jwt-2' });
+        expect(s.maxMessages).toBe(4); // older tin.bar: no number — as a v4 wallet
+        emit('walletChanged', { wallet: USER, initData: 'jwt-2', maxMessages: 32 });
         await tick();
         expect(s.initData).toBe('jwt-2');
+        expect(s.maxMessages).toBe(32); // the same wallet, its limit became known — a change too
         emit('walletChanged', { wallet: null, initData: null });
         emit('themeChanged', { scheme: 'dark' });
         await tick();
         expect(s.wallet).toBeNull();
         expect(s.initData).toBeNull();
         expect(s.scheme).toBe('dark');
-        expect(changes).toHaveBeenCalledTimes(3);
+        expect(s.maxMessages).toBe(4);
+        expect(changes).toHaveBeenCalledTimes(4);
     });
 
 
@@ -184,9 +187,10 @@ describe('inside tin.bar (real tin.js)', () => {
 
 describe('checkTx (same limits as tin.bar)', () => {
     const m = { address: USER, amount: '1' };
-    it('1 to 4 messages, nanotons as integer strings, validUntil within 5 minutes', () => {
+    it('1 to the wallet limit, nanotons as integer strings, validUntil within 5 minutes', () => {
         expect(() => checkTx({ messages: [] })).toThrow(WalletError);
         expect(() => checkTx({ messages: [m, m, m, m, m] })).toThrow(/messages/);
+        expect(checkTx({ messages: [m, m, m, m, m] }, 1000, 32).messages).toHaveLength(5);
         expect(() => checkTx({ messages: [{ ...m, amount: '0.01' }] })).toThrow(/amount/);
         expect(() => checkTx({ messages: [{ ...m, amount: '01' }] })).toThrow(/amount/);
         expect(() => checkTx({ validUntil: 100, messages: [m] }, 200)).toThrow(/validUntil/);

@@ -27,8 +27,11 @@ export interface TinError extends Error {
 export interface TinContext {
     v: number;
     app: { slug: string; name: string };
-    /** Signed in on tin.bar: wallet address `UQ…`; null — guest. */
-    user: { wallet: string } | null;
+    /**
+     * Signed in on tin.bar: wallet address `UQ…` and how many messages its wallet signs in one transfer
+     * (v4 — 4, W5 — up to 32; older tin.bar — missing, then 4); null — guest.
+     */
+    user: { wallet: string; maxMessages?: number } | null;
     lang: string;
     theme: { scheme: 'light' | 'dark' };
     /** Opened from a collection page (`EQ…`). */
@@ -55,7 +58,7 @@ export interface TinTxMessage {
 export interface TinTx {
     /** Unix seconds; at most 5 minutes ahead (default: now + 5 minutes). */
     validUntil?: number;
-    /** 1 to 4 messages. */
+    /** 1 to `Session.maxMessages` messages (what the signed-in wallet signs at once). */
     messages: TinTxMessage[];
 }
 
