@@ -49,7 +49,10 @@
     if (!m || typeof m !== 'object') return;
     if (m.event) {
       if (m.event === 'walletChanged' && context) {
-        context.user = m.data && m.data.wallet ? { wallet: m.data.wallet } : null;
+        context.user =
+          m.data && m.data.wallet
+            ? { wallet: m.data.wallet, maxMessages: m.data.maxMessages || 4 }
+            : null;
         context.initData = (m.data && m.data.initData) || null;
       }
       if (m.event === 'themeChanged' && context && m.data)
@@ -172,12 +175,21 @@
 
   // --- TON: счёт и get-методы — склад tin.bar (/api/v1/ton: свои состояния и свой TVM, общий кэш).
   // tin.bar перегружен (429, 503) или недоступен — пауза 1, 2, 4, 8 с и снова, всего до 30 с.
-  // Одинаковые запросы в полёте склеиваются, ответ живёт 3 с.
+  // Одинаковые запросы в полёте склеиваются, ответ живёт 3 с. Пришло событие `tonAccount` (счёт
+  // изменился) — всё запомненное и запросы в полёте забываются: следующий вызов (например,
+  // get-метод сразу после события) идёт за новым состоянием, а не берёт ответ старой версии.
   var TON_DEADLINE_MS = 30000;
   var TON_CACHE_MS = 3000;
   var RETRY = { rate_limited: 1, network: 1, unavailable: 1, internal: 1 };
   var tonInflight = {};
   var tonCache = {};
+  var tonEpoch = 0;
+
+  function forgetTon() {
+    tonEpoch++;
+    tonCache = {};
+    tonInflight = {};
+  }
 
   function delay(ms) {
     return new Promise(function (r) {
@@ -190,6 +202,7 @@
     if (hit && Date.now() - hit.at < TON_CACHE_MS) return Promise.resolve(hit.v);
     if (tonInflight[key]) return tonInflight[key];
     var started = Date.now();
+    var epoch = tonEpoch;
     function attempt(wait) {
       return load().catch(function (e) {
         if (!e || !RETRY[e.code] || Date.now() - started + wait > TON_DEADLINE_MS) throw e;
@@ -200,12 +213,15 @@
     }
     var p = attempt(1000).then(
       function (v) {
-        delete tonInflight[key];
-        tonCache[key] = { at: Date.now(), v: v };
+        // запрошено до события «счёт изменился» — ответ отдаём, но не запоминаем (он мог быть старым)
+        if (epoch === tonEpoch) {
+          delete tonInflight[key];
+          tonCache[key] = { at: Date.now(), v: v };
+        }
         return v;
       },
       function (e) {
-        delete tonInflight[key];
+        if (epoch === tonEpoch) delete tonInflight[key];
         throw e;
       },
     );
@@ -257,6 +273,7 @@
   var watchers = {};
 
   function onTonAccount(d) {
+    forgetTon();
     var list = d && watchers[d.address];
     if (!list) return;
     list.slice().forEach(function (fn) {
@@ -330,6 +347,8 @@
       /**
        * Перевод: { validUntil?, messages: [{ address, amount, payload?, stateInit? }] } (как у
        * TON Connect). Пользователь подтверждает в окне tin.bar и в кошельке. Ответ — { boc }.
+       * Сообщений — не больше `context.user.maxMessages` (сколько подписывает кошелёк: v4 — 4,
+       * W5 — до 32); больше — ошибка `unsupported`.
        */
       sendTransaction: function (tx) {
         return call('wallet.sendTransaction', tx);
