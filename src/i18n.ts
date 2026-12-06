@@ -97,7 +97,7 @@ const en = {
         back2: '← Two steps back',
         anchorTitle: '4. Anchors — #',
         anchorHint:
-            'A # change is a browser navigation inside the frame: it passes tin.js by and gets into the browser tab history. Do not use it to switch pages.',
+            'A click on an anchor link on the same page: tin.js turns it into a usual step of the app history (scroll and hashchange as in a browser). Setting location.hash in code passes tin.js by and gets into the browser tab history — do not switch pages with it.',
         anchorLink: 'Jump to #links-anchor',
         anchorTarget: 'This is #links-anchor.',
         externalTitle: '5. Other sites',
@@ -214,7 +214,7 @@ const ru: typeof en = {
         back2: '← На два шага назад',
         anchorTitle: '4. Якоря — #',
         anchorHint:
-            'Смена # — переход браузера внутри фрейма: мимо tin.js, попадает в историю вкладки браузера. Не используйте для смены страниц.',
+            'Нажатие на ссылку-якорь на этой же странице tin.js делает обычным шагом истории приложения (прокрутка и hashchange — как у браузера). Присваивание location.hash в коде — мимо tin.js, попадает в историю вкладки: не меняйте им страницы.',
         anchorLink: 'Перейти к #links-anchor',
         anchorTarget: 'Это #links-anchor.',
         externalTitle: '5. Другие сайты',

@@ -262,7 +262,7 @@ browser tab's history (otherwise tin.bar's «back» would walk your app even in 
 | A page of the app | `history.pushState` (`go('links/a')`) | Full screen: the tin.bar address follows (`tin.bar/app/<slug>/links/a` — a link to send), «back» and swipe walk your pages. Small window: tin.bar history is untouched. |
 | Tabs, filters | `history.replaceState` | The address changes, «back» does not walk every tab. |
 | Your «back» button | `history.back()` / `go(n)` | Full screen — tin.bar goes back; small window — only the app. |
-| Anchor | `#section` | A browser navigation past tin.js: lands in the tab history. Do not switch pages with it. |
+| Anchor | `<a href="#section">` | A click — tin.js makes it a step of the app history (scroll, `hashchange`). `location.hash = …` in code goes past tin.js into the tab history: do not switch pages with it. |
 | Another site | `s.openLink(url)` | tin.bar asks and opens a new browser tab. A plain `<a target="_blank">` does not open (no pop-ups in the frame). |
 | A tin.bar page | `s.openLink('https://tin.bar/…')` | tin.bar opens it itself; the app minimizes and keeps working. |
 | Another HTML page | plain `<a href>` | The app loads again (state lost), the step goes past tin.js. Prefer `pushState`. |
