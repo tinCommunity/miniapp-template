@@ -164,7 +164,7 @@ describe('the demo page', () => {
         const { s, runGetMethod } = session();
         runApp(s);
         await settle();
-        const presets = [...root.querySelectorAll<HTMLButtonElement>('.btn.small')];
+        const presets = [...root.querySelectorAll<HTMLButtonElement>('section .btn.small')];
         presets[0]!.click(); // seqno of my wallet
         await settle();
         expect(runGetMethod).toHaveBeenCalledWith(USER, 'seqno', []);

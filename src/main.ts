@@ -3,7 +3,11 @@ import './style.css';
 import { runApp } from './app';
 import { TINBAR_APP_URL, TINBAR_ORIGIN } from './config';
 import { pickLang } from './i18n';
+import { restoreFrom404 } from './router';
 import { startSession } from './tin/session';
+
+// a shared link to a page (GitHub Pages sent it through public/404.html) — put its path back first
+restoreFrom404();
 
 // In development (`npm run dev`, not inside tin.bar) — a fake tin.bar; not in the production build.
 const tin =

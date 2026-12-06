@@ -79,4 +79,6 @@ h4 { font-size: 14px; margin: 6px 0 0; }
 .link-btn { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .field { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .btn.small { padding: 6px 10px; font-size: 13px; }
+a.btn { text-decoration: none; }
+.page { display: flex; flex-direction: column; gap: 16px; }
 .stack-items { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }

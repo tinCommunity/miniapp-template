@@ -248,6 +248,30 @@ The REST endpoints, if you do not use this client: `GET https://tin.bar/api/v1/n
 `/nfts/:address/history`, `/wallets/:address/nfts`, `/collections/:address`,
 `/collections/:address/nfts` (`?limit=`, `?cursor=`, `?collection=`, `?trait=`).
 
+## Pages, links and «back»
+
+The demo has two pages — Home and **Links** (`src/links.ts`): every kind of link and how it behaves
+inside tin.bar. The router is tiny (`src/router.ts`, History API); any router works the same way
+(Vue Router, React Router — `pushState` / `replaceState` / `popstate` as usual).
+
+Inside tin.bar, tin.js keeps the app's history itself: `pushState` / `replaceState` do not go into the
+browser tab's history (otherwise tin.bar's «back» would walk your app even in the small window).
+
+| What | How | Inside tin.bar |
+| --- | --- | --- |
+| A page of the app | `history.pushState` (`go('links/a')`) | Full screen: the tin.bar address follows (`tin.bar/app/<slug>/links/a` — a link to send), «back» and swipe walk your pages. Small window: tin.bar history is untouched. |
+| Tabs, filters | `history.replaceState` | The address changes, «back» does not walk every tab. |
+| Your «back» button | `history.back()` / `go(n)` | Full screen — tin.bar goes back; small window — only the app. |
+| Anchor | `#section` | A browser navigation past tin.js: lands in the tab history. Do not switch pages with it. |
+| Another site | `s.openLink(url)` | tin.bar asks and opens a new browser tab. A plain `<a target="_blank">` does not open (no pop-ups in the frame). |
+| A tin.bar page | `s.openLink('https://tin.bar/…')` | tin.bar opens it itself; the app minimizes and keeps working. |
+| Another HTML page | plain `<a href>` | The app loads again (state lost), the step goes past tin.js. Prefer `pushState`. |
+
+A link to a place in the app — `https://tin.bar/app/<slug>/links/a` — opens the app at
+`<your url>/links/a`. On GitHub Pages such paths have no file: `public/404.html` sends them to the app
+as `?p=/links/a`, `restoreFrom404()` puts the path back (set `keep = 0` there for a user page or a
+domain at the root).
+
 ## Deploy to GitHub Pages
 
 One time: repository **Settings → Pages → Source: Deploy from a branch → `gh-pages`, `/ (root)`**.

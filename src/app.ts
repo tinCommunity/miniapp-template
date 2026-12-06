@@ -6,6 +6,8 @@ import { EXPLORER } from './config';
 import { pickLang, type Texts } from './i18n';
 import type { Amount, Jetton, Nft } from './tin/api';
 import { WalletError, type Session } from './tin/session';
+import { mountLinks } from './links';
+import { current, onRoute, routeLink } from './router';
 import type { TinAccount, TinGetMethodResult, TinStackArg, TinStackItem } from './tin/tin';
 
 const TEST_AMOUNT = '0.01';
@@ -125,7 +127,24 @@ export function runApp(s: Session): void {
     const getBox = section(T.getTitle, T.getHint);
     const sendBox = section(T.sendTitle, T.sendHint(TEST_AMOUNT));
     const ctxBox = section(T.context);
-    app.append(header, walletBox, jettonBox, nftBox, getBox, sendBox, ctxBox);
+    // pages: home (this demo) and "Links" (every kind of link, src/links.ts) — src/router.ts
+    const nav = $('nav', 'row');
+    const homePage = $('div', 'page');
+    homePage.append(walletBox, jettonBox, nftBox, getBox, sendBox, ctxBox);
+    const linksPage = $('div', 'page');
+    app.append(header, nav, homePage, linksPage);
+    mountLinks(linksPage, s, T, showError);
+    const renderNav = () => {
+        const onLinks = current().path.startsWith('links');
+        homePage.hidden = onLinks;
+        linksPage.hidden = !onLinks;
+        nav.replaceChildren(
+            routeLink('', T.navHome, onLinks ? 'btn small secondary' : 'btn small'),
+            routeLink('links', T.navLinks, onLinks ? 'btn small' : 'btn small secondary'),
+        );
+    };
+    onRoute(renderNav);
+    renderNav();
 
     // ---------- wallet: address, live TON balance, limits ----------
     const walletBody = $('div', 'stack');
