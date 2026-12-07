@@ -81,7 +81,8 @@ describe('inside tin.bar (real tin.js)', () => {
         expect(s.lang).toBe('ru');
         expect(s.scheme).toBe('dark');
         expect(s.initData).toBe('jwt-1');
-        expect(calls.map((c) => c.method)).toEqual(['ready', 'getContext']);
+        // ready() is the app's call once its first screen is drawn (main.ts), not the session's
+        expect(calls.map((c) => c.method)).toEqual(['getContext']);
     });
 
     it('sends a transfer through the bridge with tin.bar limits applied', async () => {
@@ -228,11 +229,11 @@ describe('s.ton — TON network through tin.js', () => {
 
 describe('outside tin.bar', () => {
     it('opened on its own or tin.js did not load — no session (the page shows "Open in tin.bar")', async () => {
-        const notInside = { ready: async () => false } as unknown as TinApi;
+        const notInside = {
+            getContext: async () => Promise.reject(Object.assign(new Error('x'), { code: 'not_in_tinbar' })),
+        } as unknown as TinApi;
         expect(await startSession({ tin: notInside })).toBeNull();
         expect(await startSession({ tin: undefined })).toBeNull();
-        const broken = { ready: async () => Promise.reject(new Error('x')) } as unknown as TinApi;
-        expect(await startSession({ tin: broken })).toBeNull();
     });
 });
 

@@ -96,7 +96,11 @@ export interface TinApi {
     /** The page is inside a frame (maybe tin.bar; known for sure after `ready()`). */
     readonly inTinBar: boolean;
     readonly context: TinContext | null;
-    /** Hides the tin.bar loader. true — inside tin.bar, false — opened on its own. */
+    /**
+     * Hides the tin.bar loader: call it once the first screen is drawn (in the context theme) —
+     * until then tin.bar keeps its loader (at most 2 s after load). true — inside tin.bar, false —
+     * opened on its own.
+     */
     ready(): Promise<boolean>;
     getContext(): Promise<TinContext>;
     close(): Promise<true>;

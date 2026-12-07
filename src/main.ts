@@ -17,6 +17,8 @@ const s = await startSession({ tin, tinbarOrigin: TINBAR_ORIGIN });
 if (s) {
     document.documentElement.lang = s.lang;
     runApp(s);
+    // the first screen is drawn in tin.bar's theme — now hide tin.bar's loader (no light flash)
+    requestAnimationFrame(() => void tin?.ready().catch(() => undefined));
 } else {
     showOpenInTinbar();
 }

@@ -120,14 +120,15 @@ export function checkTx(
 export async function startSession(opts: SessionOptions = {}): Promise<Session | null> {
     const tin = 'tin' in opts ? opts.tin : window.Tin;
     if (!tin) return null;
-    let inside = false;
+    // outside tin.bar getContext fails (not_in_tinbar). tin.ready() is NOT called here: it hides
+    // tin.bar's loader, so the app calls it once its first screen is drawn (main.ts)
+    let ctx: TinContext;
     try {
-        inside = await tin.ready();
+        ctx = await tin.getContext();
     } catch {
-        inside = false;
+        return null;
     }
-    if (!inside) return null;
-    const s = tinbarSession(tin, await tin.getContext());
+    const s = tinbarSession(tin, ctx);
     const api = createTinbarApi({ origin: opts.tinbarOrigin, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
     (s as Mutable<Session>).jettons = {
         of: (address, o = {}) => api.jettons(address, o),
